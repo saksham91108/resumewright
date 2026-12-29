@@ -14,7 +14,7 @@ from benchmark import FIXTURES
 from local_parser import cloud_excerpt, parse_local
 from providers import suggest
 from resume_profile import Content
-from web.main import THEMES, app
+from web.main import THEMES, app, calls, tickets
 
 SAMPLE = (FIXTURES / "engineer.txt").read_text(encoding="utf-8")
 KEYS = {"GROQ_API_KEY": "test-groq", "GEMINI_API_KEY": "test-gemini"}
@@ -78,11 +78,16 @@ class ProviderTests(unittest.TestCase):
 class WebTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
+        calls.clear()
+        tickets.clear()
 
     def draft(self, filename, data, theme):
         page = self.client.post("/generate", files={"resume": (filename, data)}, data={"template": theme})
         self.assertEqual(page.status_code, 200)
         self.assertEqual(page.headers["cache-control"], "no-store")
+        ticket = re.search(r'id="ticket" value="([^"]+)"', page.text)
+        self.ticket = ticket[1] if ticket else ""
+        self.assertEqual('id="parse-choice"' in page.text, bool(os.getenv("GROQ_API_KEY")))
         match = re.search(r'id="draft">(.+?)</script>', page.text, re.S)
         return json.loads(match[1])
 
@@ -125,7 +130,7 @@ class WebTests(unittest.TestCase):
         self.draft("resume.txt", SAMPLE.encode(), "dynamic")
         post.assert_not_called()
         post.side_effect = [httpx.ReadTimeout("test"), completion(Content(skills=["SQL"]).model_dump())]
-        response = self.client.post("/suggest", json={"excerpt": "SQL mira@example.com",
+        response = self.client.post("/suggest", json={"ticket": self.ticket, "consent": True, "excerpt": "SQL mira@example.com",
                                                       "providers": ["groq", "gemini"]})
         self.assertEqual(response.json()["provider"], "gemini")
         self.assertEqual(response.json()["content"]["skills"], ["SQL"])
@@ -134,6 +139,55 @@ class WebTests(unittest.TestCase):
 
     def test_no_cloud_keys(self):
         with patch("providers.httpx.post") as post:
-            response = self.client.post("/suggest", json={"excerpt": "SQL", "providers": ["groq"]})
+            response = self.client.post("/suggest", json={"ticket": "x"*32, "consent": True, "excerpt": "SQL", "providers": ["groq"]})
             self.assertEqual(response.json(), {"provider": None, "content": {}})
             post.assert_not_called()
+
+    def primary(self):
+        self.draft("resume.txt", SAMPLE.encode(), "signal")
+        return {"ticket": self.ticket, "consent": True, "primary": True,
+                "providers": ["groq"], "excerpt": "Skills: SQL, Python\nEngineer | Studio\nme@example.com"}
+
+    @patch.dict(os.environ, KEYS)
+    @patch("providers.httpx.post")
+    def test_primary_validates_and_masks(self, post):
+        body = self.primary()
+        post.assert_not_called()
+        post.return_value = completion(Content(
+            skills=["SQL", "Python", "Rust"], summary="Promoted twice",
+            experience=[{"title": "Engineer", "company": "Studio"}],
+            projects=[{"title": "Unsupported"}]).model_dump())
+        result = self.client.post("/suggest", json=body).json()
+        self.assertEqual(result["provider"], "groq")
+        self.assertEqual(result["content"]["skills"], ["SQL", "Python"])
+        self.assertEqual(result["content"]["experience"][0]["title"], "Engineer")
+        self.assertFalse(result["content"]["summary"])
+        self.assertFalse(result["content"]["projects"])
+        self.assertNotIn("contact", result["content"])
+        sent = post.call_args.kwargs["json"]["messages"][1]["content"]
+        self.assertNotIn("me@example.com", sent)
+        self.assertNotIn("Mira", sent)
+        self.assertIn("groq.com", post.call_args.args[0])
+
+    @patch.dict(os.environ, KEYS)
+    @patch("providers.httpx.post")
+    def test_consent_and_limits(self, post):
+        body = self.primary()
+        for changes in ({"ticket": "z"*32}, {"consent": False}, {"providers": ["groq", "gemini"]}):
+            self.assertIn(self.client.post("/suggest", json={**body, **changes}).status_code, (403, 422))
+        post.assert_not_called()
+        post.side_effect = httpx.ReadTimeout("offline")
+        for _ in range(3):
+            response = self.client.post("/suggest", json=body)
+            self.assertIsNone(response.json()["provider"])
+        self.assertEqual(self.client.post("/suggest", json=body).status_code, 403)
+        self.assertEqual(post.call_count, 3)
+        self.assertEqual(self.client.post("/download", json={
+            "template": "signal", "profile": parse_local(SAMPLE).model_dump()}).status_code, 200)
+
+    def test_unusual_headings(self):
+        text = "Casey Doe\nAnalyst\ncasey@example.org\nThings I made\nBuilt maps in Python."
+        excerpt = cloud_excerpt(text, parse_local(text))
+        self.assertIn("Built maps in Python", excerpt)
+        self.assertNotIn("Casey", excerpt)
+        self.assertNotIn("@", excerpt)

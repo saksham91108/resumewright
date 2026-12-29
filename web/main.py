@@ -1,11 +1,11 @@
 import io
 import json
-import os
+import secrets
 import sys
 import tempfile
 import time
 import zipfile
-from collections import deque
+from collections import OrderedDict, deque
 from pathlib import Path
 from threading import Lock
 from typing import Literal
@@ -82,13 +82,18 @@ def generate(request: Request, resume: UploadFile = File(...), template: str = F
     except SchemaError:
         # Keep the original text available for manual entry even for unusual layouts.
         draft = Profile()
+    available = configured()
     return pages.TemplateResponse(request=request, name="result.html", headers=NO_STORE, context={
         "draft": draft.model_dump(), "source": text, "template": template, "themes": THEMES,
-        "excerpt": cloud_excerpt(text, draft), "providers": configured(),
+        "excerpt": cloud_excerpt(text, draft), "providers": available,
+        "ticket": issue_ticket() if available else "",
     })
 
 
 class Assistance(BaseModel):
+    ticket: str = Field(min_length=32, max_length=64)
+    consent: Literal[True]
+    primary: bool = False
     excerpt: str = Field(min_length=1, max_length=12000)
     providers: list[Literal["groq", "gemini"]] = Field(min_length=1, max_length=2)
 
@@ -96,6 +101,17 @@ class Assistance(BaseModel):
 # Bound calls per worker even when clients share a provider key.
 calls = deque()
 lock = Lock()
+tickets = OrderedDict()
+
+
+def issue_ticket():
+    """Short-lived request allowance. No document or profile is stored."""
+    token = secrets.token_urlsafe(32)
+    with lock:
+        if len(tickets) >= 1024:
+            tickets.popitem(last=False)
+        tickets[token] = (time.monotonic() + 1800, 3)
+    return token
 
 
 @app.post("/suggest")
@@ -104,12 +120,18 @@ def suggestions(payload: Assistance):
         return JSONResponse({"provider": None, "content": {}}, headers=NO_STORE)
     with lock:
         now = time.monotonic()
+        expires, remaining = tickets.get(payload.ticket, (0, 0))
+        if expires <= now or not remaining:
+            raise HTTPException(403, "AI access expired. Continue editing or upload again.")
+        if payload.primary and payload.providers != ["groq"]:
+            raise HTTPException(422, "Select Groq for the first draft.")
         while calls and calls[0] < now - 60:
             calls.popleft()
         if len(calls) >= 6:
             raise HTTPException(429, "AI is busy. Keep editing or try again in a minute.")
+        tickets[payload.ticket] = (expires, remaining - 1)
         calls.append(now)
-    provider, content = suggest(payload.excerpt, payload.providers)
+    provider, content = suggest(payload.excerpt, payload.providers, primary=payload.primary)
     return JSONResponse({"provider": provider, "content": content.model_dump() if content else {}},
                         headers=NO_STORE)
 

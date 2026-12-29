@@ -127,15 +127,93 @@
     }
   }
 
-  async function post(path, data) {
+  async function post(path, data, signal) {
     const response = await fetch(path, {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
+      method: 'POST', signal, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
     });
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
       throw new Error(error.detail || 'Request failed. Your draft is still here.');
     }
     return response;
+  }
+
+  function askAI(excerpt, providers, primary, signal) {
+    return post('/suggest', {
+      excerpt, providers, primary, consent: true, ticket: byId('ticket').value
+    }, signal);
+  }
+
+  function applySections(content) {
+    const changed = [];
+    for (const key of ['headline', 'summary', 'skills', 'achievements', ...Object.keys(groups)]) {
+      const value = content[key];
+      if (!value?.length) continue;
+      if (groups[key]) {
+        byId(key).replaceChildren();
+        value.forEach(item => entry(key, item));
+      } else {
+        byId(key).value = Array.isArray(value) ? value.join(key === 'skills' ? ', ' : '\n') : value;
+      }
+      changed.push(key);
+    }
+    gaps();
+    return changed;
+  }
+
+  const choice = byId('parse-choice');
+  if (choice && typeof choice.showModal === 'function') {
+    const run = byId('use-groq');
+    const status = byId('draft-status');
+    const progress = byId('parse-progress');
+    const text = byId('primary-text');
+    let controller;
+    let replaced = [];
+    byId('use-local').onclick = () => choice.close();
+    choice.addEventListener('close', () => controller?.abort());
+    run.onclick = async () => {
+      const excerpt = text.value.trim();
+      if (!excerpt) {
+        progress.textContent = 'Add text to share or continue locally.';
+        text.focus();
+        return;
+      }
+      run.disabled = true;
+      text.readOnly = true;
+      byId('excerpt').value = excerpt;
+      progress.textContent = 'Groq is preparing your draft. You can still continue locally.';
+      controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 25000);
+      try {
+        const response = await askAI(excerpt, ['groq'], true, controller.signal);
+        const data = await response.json();
+        if (!choice.open) return;
+        if (data.provider === 'groq') replaced = applySections(data.content);
+        if (replaced.length) {
+          status.textContent = 'Groq prepared ' + replaced.join(', ') +
+            '. Other sections use local results. Check the details before downloading.';
+          byId('restore').hidden = false;
+        } else {
+          status.textContent = 'No verified Groq fields were available. Your local draft is ready.';
+        }
+      } catch (error) {
+        if (choice.open) status.textContent = 'Groq was unavailable. Your local draft is ready.';
+      } finally {
+        clearTimeout(timer);
+        if (choice.open) choice.close();
+      }
+    };
+    byId('restore').onclick = () => {
+      if (!window.confirm('Replace your edits in ' + replaced.join(', ') + ' with the original local values?')) return;
+      for (const key of replaced) {
+        if (groups[key]) byId(key).replaceChildren();
+        else byId(key).value = '';
+      }
+      applySections(Object.fromEntries(replaced.map(key => [key, draft[key]])));
+      byId('restore').hidden = true;
+      status.textContent = 'Local sections restored.';
+    };
+    choice.showModal();
   }
 
   byId('assist')?.addEventListener('click', async () => {
@@ -150,7 +228,7 @@
     notice.textContent = 'Looking for suggestions. You can keep editing.';
     byId('suggestions').replaceChildren();
     try {
-      const response = await post('/suggest', {providers, excerpt});
+      const response = await askAI(excerpt, providers, false);
       const data = await response.json();
       notice.textContent = data.provider ? 'Suggestions from ' + title(data.provider) +
         '. Only add missing details. Check each suggestion against the source.' :

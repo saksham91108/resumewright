@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Review your draft · ResumeWright</title>
   <link rel="stylesheet" href="/static/style.css?v=4">
-  <link rel="stylesheet" href="/static/review.css">
+  <link rel="stylesheet" href="/static/review.css?v=2">
 </head>
 <body>
 <header class="topbar"><div class="topbar-inner">
@@ -15,14 +15,33 @@
 <main class="wrap review">
   <p class="kicker">03 / Review your draft</p>
   <h1>Make it yours<span class="dot">.</span></h1>
-  <p>Parsed on this server without AI. Check the details, choose what to share and download before leaving. Your draft isn't saved.</p>
+  <p id="draft-status" role="status">Draft prepared locally on this server.</p>
+  <button id="restore" class="preview-button" type="button" hidden>Restore local draft</button>
+  <p>Check the details, choose what to share and download before leaving. Your draft isn't saved.</p>
   <noscript>Enable JavaScript to edit and download this draft, or use the CLI.</noscript>
   <details><summary>Compare with the extracted text</summary><pre>{{ source }}</pre></details>
   <div id="gaps" role="status"></div>
+  {% if 'groq' in providers %}
+  <dialog id="parse-choice" aria-labelledby="parse-title">
+    <p class="kicker">Before you edit</p>
+    <h2 id="parse-title">How should we read your résumé?</h2>
+    <p>Groq can organise projects, jobs and dates. We’ll send only the text below to Groq if you choose it. You can also continue with the local draft.</p>
+    <label>Review and remove any personal details
+      <textarea id="primary-text" rows="9" maxlength="12000" spellcheck="false" placeholder="Paste only the sections you want Groq to read.">{{ excerpt }}</textarea>
+    </label>
+    <p>Masking can miss sensitive details. This editable excerpt is limited to 12,000 characters.</p>
+    <div class="parse-actions">
+      <button type="button" id="use-local" class="preview-button" autofocus>Continue locally</button>
+      <button type="button" id="use-groq" class="btn">Send text to Groq &amp; build draft</button>
+    </div>
+    <p id="parse-progress" role="status"></p>
+  </dialog>
+  {% endif %}
   {% if providers %}
+  <input type="hidden" id="ticket" value="{{ ticket }}">
   <details>
     <summary>Optional AI assistance</summary>
-    <p>Only the excerpt below goes to the selected provider. We removed the header and masked common contact details. Check for remaining names, addresses and sensitive information. Remove them before sending.</p>
+    <p>Only the excerpt below goes to the selected provider. We masked common contact details. Check for remaining names, addresses and sensitive information. Remove them before sending.</p>
     <label>Review the excerpt<textarea id="excerpt" maxlength="12000" rows="8">{{ excerpt }}</textarea></label>
     <p>Select providers for this request. If both are selected, Gemini runs only when Groq fails or returns no usable fields.</p>
     {% for provider in providers %}
@@ -62,6 +81,6 @@
   <iframe title="Your portfolio" sandbox=""></iframe>
 </dialog>
 <script type="application/json" id="draft">{{ draft|tojson }}</script>
-<script src="/static/review.js"></script>
+<script src="/static/review.js?v=2"></script>
 </body>
 </html>

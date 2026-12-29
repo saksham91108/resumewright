@@ -1,6 +1,5 @@
 """Generate a portfolio locally. Optional cloud suggestions require explicit consent."""
 import argparse
-import json
 from pathlib import Path
 
 from pydantic import ValidationError as ProfileError
@@ -57,13 +56,11 @@ def main():
         print("Check for remaining private details before sending to", ", ".join(args.provider))
         print(excerpt)
         if excerpt and input("Send this excerpt? [y/N] ").strip().lower() == "y":
-            provider, content = suggest(excerpt, args.provider)
+            provider, content = suggest(excerpt, args.provider, primary=True)
             if content:
-                for key, value in content.model_dump().items():
-                    if value and not getattr(profile, key):
-                        print(provider, key, json.dumps(value, ensure_ascii=False))
-                        if input("Use suggestion? [y/N] ").lower() == "y":
-                            profile = Profile.model_validate({**profile.model_dump(), key: value})
+                fields = {k: v for k, v in content.model_dump().items() if v}
+                profile = Profile.model_validate({**profile.model_dump(), **fields})
+                print(f"Draft prepared with {provider}. Check these sections:", ", ".join(fields))
             else:
                 print("No suggestions available. Continuing locally.")
     profile = review(profile)

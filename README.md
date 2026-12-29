@@ -2,7 +2,7 @@
 
 Turn a PDF, DOCX or TXT resume into a static portfolio website. Compare four designs with the same sample profile, generate a portfolio from the web app or command line, then take the HTML and CSS with you.
 
-**No API key required.** Parse a resume, correct the draft, preview any of the four themes and download a complete site. For difficult sections you can [request suggestions](#optional-ai-assistance) from Groq or Gemini.
+**No API key required.** Parse a resume, correct the draft, preview any of the four themes and download a complete site. With [Groq configured](#optional-ai-assistance), you can choose an AI first draft or continue locally.
 
 [Quick start](#quick-start) · [Templates](#templates) · [Generation](#generate-a-portfolio) · [Deployment](#deploy-on-render) · [Contributing](#contributing)
 
@@ -48,7 +48,7 @@ The web app and CLI share a renderer. It hides empty sections and builds navigat
 ### Web app
 
 1. Select a PDF, DOCX or TXT file and a design. Uploads are limited to 10 MiB and the extracted text must be between 50 and 100,000 characters.
-2. Click **Review draft**. Compare the extracted text with the editable profile. Add or remove projects, jobs and education entries as needed.
+2. Click **Review draft**. If Groq is enabled, check the masked excerpt, then choose **Send text to Groq & build draft** or **Continue locally**. Compare the extracted text with the editable profile. Add or remove projects, jobs and education entries as needed.
 3. Check the contact fields you want to publish. They all start unchecked. Check free text for any personal details as well.
 4. Change the template or preview the result without leaving the editor. Download the ZIP before leaving the page.
 5. Extract the archive and open `portfolio.html` with `style.css` beside it. To publish on a static host, use `index.html` as the HTML filename.
@@ -74,9 +74,11 @@ Copy [.env.example](.env.example) to `.env` in the project root. Set only the ke
 | [Groq](https://console.groq.com/keys) | `GROQ_API_KEY` | `openai/gpt-oss-120b` | `GROQ_MODEL` |
 | [Gemini](https://aistudio.google.com/apikey) | `GEMINI_API_KEY` | `gemini-3.6-flash` | `GEMINI_MODEL` |
 
-In **Optional AI assistance**, inspect and shorten the excerpt. The app omits the header and contact sections and masks common identifiers. This is a best-effort filter. Remove any remaining personal or confidential details before sending. Check the providers you approve for that request, then click **Send excerpt for suggestions**. Keep only suggestions supported by the original document.
+Set `GROQ_API_KEY` on the server to enable the first-draft choice. No provider is called on upload. Only the reviewed excerpt goes to Groq after confirmation. Name and contact fields come from the local draft. The editor uses Groq sections when they contain text matched to the excerpt and falls back to local sections for missing or rejected results. Check for omitted entries or incorrectly grouped facts. **Restore local draft** resets the replaced sections, including any subsequent edits to those sections. A failed request leaves the local draft available.
 
-If both providers are checked, Groq runs first. Gemini is tried only when Groq fails or provides no usable content. If neither is available, continue editing locally. On the CLI, pass `--provider groq` and/or `--provider gemini` and confirm the displayed excerpt. The CLI offers suggestions for empty fields only.
+For follow-up help, open **Optional AI assistance**. The app masks common identifiers and excludes recognised contact sections. If headings are missing, it may use lines after the first two lines of the header. This is a best-effort filter. Remove any remaining personal or confidential details before sending. Check the providers you approve for that request, then click **Send excerpt for suggestions**. Keep only suggestions supported by the original document.
+
+If both providers are checked, Groq runs first. Gemini is tried only when Groq fails or provides no usable content. If neither is available, continue editing locally. On the CLI, pass `--provider groq` and/or `--provider gemini` and confirm the displayed excerpt. The CLI uses supported provider fields in the draft before review. Use no flags for local processing.
 
 > [!IMPORTANT]
 > Check provider terms before using cloud assistance. [Gemini API terms](https://ai.google.dev/gemini-api/terms) require users to be at least 18 and prohibit submitting personal, sensitive or confidential information to unpaid services. A locally hosted app still sends the approved excerpt to a selected cloud provider.
@@ -97,10 +99,11 @@ For complex layouts, check the reading order carefully. A text-based PDF or DOCX
 ```mermaid
 flowchart TD
     A[Extract and validate text] --> B[Parse locally]
-    B --> C[Review draft]
-    C -->|Optional| D[Check masked excerpt]
-    D --> E[Try selected providers]
-    E -->|Accept suggestions or skip| C
+    B -->|Local or no key| C[Review draft]
+    B -->|Optional| D[Check masked excerpt]
+    D -->|Consent| E[Parse with Groq]
+    E -->|Validated sections or local fallback| C
+    D -->|Skip| C
     C -->|Confirm fields| F[Validate profile]
     F --> G[Preview or export]
 ```
@@ -124,7 +127,7 @@ Create a [Render web service](https://render.com/docs/deploy-fastapi) connected 
 
 For a first deployment leave both keys blank. Open `/preview/signal`, then upload [the fictional resume](tests/fixtures/engineer.txt), edit a field and verify the ZIP. The Python build alone does not install OCR system tools.
 
-**Before enabling AI on a public server**, add access controls and billing limits. Any visitor can use configured providers. The app caps suggestion requests at six per minute per worker, which is only a basic guard. Review upload limits, logging and retention at the hosting layer.
+**Before enabling AI on a public server**, add access controls and billing limits. Any visitor can use configured providers. Each uploaded draft gets up to three AI requests within 30 minutes. The server also caps AI requests at six per minute per worker. Tickets are held in memory and require a single worker or sticky routing. Restarting the service invalidates them. These limits do not authenticate users or guarantee a spending limit. Review upload limits, logging and retention at the hosting layer.
 
 ## Tests and comparison
 

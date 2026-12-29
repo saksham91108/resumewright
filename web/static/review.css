@@ -24,3 +24,16 @@ summary { cursor: pointer }
   .tools { position: static }
   .tools label, .tools button { flex: 1 0 100%; justify-content: center }
 }
+#parse-choice {
+  width: min(94vw, 660px); max-height: 90dvh; padding: clamp(1rem, 4vw, 2rem);
+  color: var(--ink); border: 1px solid var(--grid); border-top: 4px solid var(--amber);
+}
+#parse-choice::backdrop { background: #0e1626aa }
+#parse-choice textarea { max-height: 32dvh; font-family: var(--mono); font-size: .93rem }
+#parse-choice p { margin-block: .8rem }
+.parse-actions { display: flex; gap: .8rem; flex-wrap: wrap; justify-content: space-between }
+#draft-status { border-left: 3px solid var(--amber); padding: .6rem 1rem; background: white }
+body:has(#parse-choice[open]) { overflow: hidden }
+@media(max-width:560px) {
+  .parse-actions button { width: 100%; justify-content: center }
+}

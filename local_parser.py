@@ -154,6 +154,11 @@ def cloud_excerpt(text, profile):
     sections = split_sections(text)
     public = [key.title() + ":\n" + "\n".join(lines) for key, lines in sections.items()
               if key not in ("private", "header") and lines]
+    # A resume without recognised headings previously produced an empty excerpt.
+    # Leave the identity block out and let users inspect any remaining lines.
+    if not public:
+        public = [line for line in sections["header"][2:]
+                  if not (EMAIL.search(line) or PHONE.search(line) or URL.search(line))]
     excerpt = "\n".join(public)
     for value in profile.contact.model_dump().values():
         if value:
