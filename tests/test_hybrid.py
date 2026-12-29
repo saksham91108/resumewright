@@ -191,3 +191,38 @@ class WebTests(unittest.TestCase):
         self.assertIn("Built maps in Python", excerpt)
         self.assertNotIn("Casey", excerpt)
         self.assertNotIn("@", excerpt)
+
+    def test_research_heading_and_descriptive_project_titles(self):
+        text = ("Jordan Example\nExperience\nAnalyst | Libraries | 2023 - Present\n"
+                "- Reduced reporting time.\nResearch & Projects\n"
+                "Book Trends — Tracked borrowing patterns across 12 branches.\n"
+                "Tree Atlas: A guide to city trees.\nTechnologies: TypeScript")
+        profile = parse_local(text)
+        self.assertEqual(len(profile.experience), 1)
+        self.assertEqual(profile.experience[0].description, "Reduced reporting time.")
+        self.assertEqual([p.title for p in profile.projects], ["Book Trends", "Tree Atlas"])
+        self.assertEqual(profile.projects[1].description, "A guide to city trees.")
+        self.assertEqual(profile.projects[1].technologies, ["TypeScript"])
+
+    @patch.dict(os.environ, KEYS)
+    @patch("providers.httpx.post")
+    def test_groq_bullets_and_joined_titles(self, post):
+        post.return_value = completion(Content(
+            projects=[{"title": "Tree Atlas: A guide to city trees"}],
+            experience=[{"title": "Developer", "description": "- Improved map labels, fixed navigation."}]
+        ).model_dump())
+        body = self.primary()
+        body["excerpt"] = SAMPLE
+        result = self.client.post("/suggest", json=body).json()["content"]
+        self.assertEqual(result["projects"][0]["title"], "Tree Atlas")
+        self.assertEqual(result["projects"][0]["description"], "A guide to city trees")
+        self.assertEqual(result["experience"][0]["description"], "Improved map labels, fixed navigation.")
+
+    @patch.dict(os.environ, KEYS)
+    @patch("providers.httpx.post")
+    def test_ticket_bound_to_session_and_daily_limit(self, post):
+        body = self.primary()
+        self.assertEqual(TestClient(app).post("/suggest", json=body).status_code, 403)
+        with patch("web.main.DAILY_LIMIT", 0):
+            self.assertEqual(self.client.post("/suggest", json=body).status_code, 429)
+        post.assert_not_called()

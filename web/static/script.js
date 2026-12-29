@@ -32,8 +32,10 @@
     dropzone.classList.add('has-file');
     dzIcon.textContent = '✓';
     dzPrimary.textContent = 'File ready';
-    var kb = (file.size/1024).toFixed(0);
-    dzSecondary.innerHTML = '<span class="dz-secondary filename">' + escapeHtml(file.name) + ' — ' + kb + ' kb</span>';
+    var size = file.size < 1024 ? file.size + ' B' :
+      file.size < 1048576 ? (file.size / 1024).toFixed(1) + ' KB' :
+      (file.size / 1048576).toFixed(2) + ' MB';
+    dzSecondary.innerHTML = '<span class="dz-secondary filename">' + escapeHtml(file.name) + ' — ' + size + '</span>';
     formStatus.innerHTML = '<span class="ok">✓ ready to generate</span>';
     formStatus.classList.remove('error');
     generateBtn.disabled = false;
@@ -59,12 +61,12 @@
     });
   }
 
-  var ALLOWED_TYPES = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain'];
   var ALLOWED_EXT = /\.(pdf|docx|txt)$/i;
 
   function validateAndSet(file){
     if(!file){ showIdle(); return; }
-    if(ALLOWED_TYPES.indexOf(file.type) === -1 && !ALLOWED_EXT.test(file.name)){
+    if(!file.size){ showError('This file is empty. Choose another résumé.'); return; }
+    if(!ALLOWED_EXT.test(file.name)){
       showError('Not a PDF, DOCX, or TXT — try again');
       return;
     }

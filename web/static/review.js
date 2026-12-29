@@ -33,7 +33,27 @@
       field.dataset.key = key;
       field.value = Array.isArray(data[key]) ? data[key].join(', ') : data[key] || '';
     }
-    button(row, 'Remove entry', () => row.remove());
+    const actions = add(row, 'div');
+    actions.className = 'entry-actions';
+    button(actions, '↑ Move up', () => {
+      if (row.previousElementSibling) row.previousElementSibling.before(row);
+    });
+    button(actions, '↓ Move down', () => {
+      if (row.nextElementSibling) row.nextElementSibling.after(row);
+    });
+    button(actions, 'Remove', () => {
+      const parent = row.parentElement;
+      const next = row.nextElementSibling;
+      row.remove();
+      const note = byId('status');
+      note.textContent = 'Entry removed. ';
+      button(note, 'Undo', () => {
+        if (next?.parentElement === parent) next.before(row);
+        else parent.append(row);
+        note.replaceChildren();
+        gaps();
+      });
+    });
     return row;
   }
 
@@ -80,19 +100,67 @@
     return profile;
   }
 
+  const pane = byId('live-frame');
+  const wide = window.matchMedia('(min-width: 1024px)');
+  const sync = byId('sync');
+  let timer, activeRequest;
+  function refreshPreview() {
+    clearTimeout(timer);
+    activeRequest?.abort();
+    if (!wide.matches || pane.hidden || byId('parse-choice')?.open) return;
+    const profile = readProfile();
+    if (!profile.name) {
+      pane.removeAttribute('srcdoc');
+      sync.textContent = 'Enter a name';
+      return;
+    }
+    sync.textContent = 'Updating…';
+    timer = setTimeout(async () => {
+      const request = new AbortController();
+      activeRequest = request;
+      try {
+        const response = await post('/render', {profile, template: byId('theme').value}, request.signal);
+        const html = await response.text();
+        if (request.signal.aborted) return;
+        pane.srcdoc = html;
+        sync.textContent = title(byId('theme').value);
+      } catch (error) {
+        if (!request.signal.aborted) sync.textContent = 'Preview out of date';
+      }
+    }, 650);
+  }
+  function setPanel(original) {
+    byId('original').hidden = !original;
+    pane.hidden = original;
+    byId('view-text').setAttribute('aria-pressed', String(original));
+    byId('view-live').setAttribute('aria-pressed', String(!original));
+    sync.textContent = '';
+    refreshPreview();
+  }
+  byId('view-live').onclick = () => setPanel(false);
+  byId('view-text').onclick = () => setPanel(true);
+  wide.addEventListener('change', refreshPreview);
+  byId('theme').addEventListener('change', refreshPreview);
+  byId('restart').onclick = event => {
+    if (!window.confirm('Discard this draft and start over?')) event.preventDefault();
+  };
   function gaps() {
     const data = readProfile();
-    const missing = ['name', 'headline', 'summary', 'skills', ...Object.keys(groups)]
-      .filter(key => !data[key].length);
+    const missing = [];
+    if (!data.name) missing.push('Display name');
     for (const [group, fields] of Object.entries(groups)) {
       const primary = Object.keys(fields)[0];
       data[group].forEach((row, i) => {
-        if (!row[primary]) missing.push(group + ' ' + (i + 1) + ' ' + primary);
+        if (!row[primary] && Object.values(row).some(x => x.length)) missing.push(title(group) + ' ' + (i + 1) + ' ' + primary);
       });
     }
-    byId('gaps').textContent = missing.length
-      ? 'Check these empty fields or sections: ' + missing.join(', ') + '. Only a display name is required.'
-      : 'Check dates, descriptions and project details against the original.';
+    for (const [key, label] of Object.entries(contacts)) {
+      if (byId('include-' + key).checked && !data.contact[key]) missing.push(label);
+    }
+    const message = byId('gaps');
+    message.hidden = missing.length === 0;
+    message.textContent = missing.length ? 'Check missing details · ' + missing.join(', ') : '';
+    refreshPreview();
   }
   gaps();
   byId('editor').addEventListener('input', gaps);
@@ -170,7 +238,7 @@
     let controller;
     let replaced = [];
     byId('use-local').onclick = () => choice.close();
-    choice.addEventListener('close', () => controller?.abort());
+    choice.addEventListener('close', () => { controller?.abort(); refreshPreview(); });
     run.onclick = async () => {
       const excerpt = text.value.trim();
       if (!excerpt) {
@@ -183,7 +251,7 @@
       byId('excerpt').value = excerpt;
       progress.textContent = 'Groq is preparing your draft. You can still continue locally.';
       controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 25000);
+      const timeout = setTimeout(() => controller.abort(), 25000);
       try {
         const response = await askAI(excerpt, ['groq'], true, controller.signal);
         const data = await response.json();
@@ -199,7 +267,7 @@
       } catch (error) {
         if (choice.open) status.textContent = 'Groq was unavailable. Your local draft is ready.';
       } finally {
-        clearTimeout(timer);
+        clearTimeout(timeout);
         if (choice.open) choice.close();
       }
     };
@@ -213,6 +281,7 @@
       byId('restore').hidden = true;
       status.textContent = 'Local sections restored.';
     };
+    clearTimeout(timer);
     choice.showModal();
   }
 
@@ -248,6 +317,7 @@
     const action = event.submitter?.value || 'render';
     const status = byId('status');
     status.textContent = 'Preparing portfolio…';
+    if (event.submitter) event.submitter.disabled = true;
     try {
       const result = await post('/' + action, {template: byId('theme').value, profile: readProfile()});
       if (action === 'render') {
@@ -264,6 +334,8 @@
       }
     } catch (e) {
       status.textContent = e.message;
+    } finally {
+      if (event.submitter) event.submitter.disabled = false;
     }
   });
 })();

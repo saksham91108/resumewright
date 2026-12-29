@@ -50,7 +50,7 @@ The web app and CLI share a renderer. It hides empty sections and builds navigat
 1. Select a PDF, DOCX or TXT file and a design. Uploads are limited to 10 MiB and the extracted text must be between 50 and 100,000 characters.
 2. Click **Review draft**. If Groq is enabled, check the masked excerpt, then choose **Send text to Groq & build draft** or **Continue locally**. Compare the extracted text with the editable profile. Add or remove projects, jobs and education entries as needed.
 3. Check the contact fields you want to publish. They all start unchecked. Check free text for any personal details as well.
-4. Change the template or preview the result without leaving the editor. Download the ZIP before leaving the page.
+4. Reorder entries with Move up and Move down, or undo the last removal. On desktop, switch between the live portfolio and original text alongside your fields. Full preview works on mobile and desktop. Download the ZIP before leaving the page.
 5. Extract the archive and open `portfolio.html` with `style.css` beside it. To publish on a static host, use `index.html` as the HTML filename.
 
 **Where does the data go?** Web uploads go to the server running ResumeWright. The default parser runs there without calling an AI service. Run the app on your own machine to keep uploads on your device. Temporary file copies are removed after extraction. Preview and ZIP responses are built in memory. The editor does not save drafts or create shareable result URLs.
@@ -127,7 +127,7 @@ Create a [Render web service](https://render.com/docs/deploy-fastapi) connected 
 
 For a first deployment leave both keys blank. Open `/preview/signal`, then upload [the fictional resume](tests/fixtures/engineer.txt), edit a field and verify the ZIP. The Python build alone does not install OCR system tools.
 
-**Before enabling AI on a public server**, add access controls and billing limits. Any visitor can use configured providers. Each uploaded draft gets up to three AI requests within 30 minutes. The server also caps AI requests at six per minute per worker. Tickets are held in memory and require a single worker or sticky routing. Restarting the service invalidates them. These limits do not authenticate users or guarantee a spending limit. Review upload limits, logging and retention at the hosting layer.
+**Before enabling AI on a public server**, add access controls and billing limits. Any visitor can use configured providers. Each uploaded draft gets up to three AI requests within 30 minutes. An HTTP-only session cookie binds each ticket to a browser, with ten requests per session per hour. Each worker permits two concurrent AI requests and six requests per minute. The rolling 24-hour allowance defaults to 80 provider slots per worker. Set `AI_DAILY_LIMIT` to adjust it. Selecting both providers reserves two slots even if the first succeeds. A restart resets the counters. Tickets are held in memory and require a single worker or sticky routing. Restarting the service invalidates them. These limits do not authenticate users or guarantee a spending limit. Review upload limits, logging and retention at the hosting layer.
 
 ## Tests and comparison
 

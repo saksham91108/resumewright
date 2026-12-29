@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import secrets
 import sys
 import tempfile
@@ -7,7 +8,7 @@ import time
 import zipfile
 from collections import OrderedDict, deque
 from pathlib import Path
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -83,11 +84,19 @@ def generate(request: Request, resume: UploadFile = File(...), template: str = F
         # Keep the original text available for manual entry even for unusual layouts.
         draft = Profile()
     available = configured()
-    return pages.TemplateResponse(request=request, name="result.html", headers=NO_STORE, context={
+    client = request.cookies.get("rw_session", "")
+    if len(client) != 43 or not client.isascii():
+        client = secrets.token_urlsafe(32)
+    response = pages.TemplateResponse(request=request, name="result.html", headers=NO_STORE, context={
         "draft": draft.model_dump(), "source": text, "template": template, "themes": THEMES,
         "excerpt": cloud_excerpt(text, draft), "providers": available,
-        "ticket": issue_ticket() if available else "",
+        "ticket": issue_ticket(client) if available else "",
     })
+    if available:
+        response.set_cookie("rw_session", client, max_age=3600, httponly=True,
+                            secure=request.url.scheme == "https" or bool(os.getenv("RENDER")),
+                            samesite="strict")
+    return response
 
 
 class Assistance(BaseModel):
@@ -104,24 +113,32 @@ lock = Lock()
 tickets = OrderedDict()
 
 
-def issue_ticket():
+# Count provider attempts, including fallback, against a rolling worker budget.
+daily = deque()
+sessions = OrderedDict()
+slots = BoundedSemaphore(2)
+DAILY_LIMIT = max(0, int(os.getenv("AI_DAILY_LIMIT", "80")))
+
+
+def issue_ticket(client):
     """Short-lived request allowance. No document or profile is stored."""
     token = secrets.token_urlsafe(32)
     with lock:
         if len(tickets) >= 1024:
             tickets.popitem(last=False)
-        tickets[token] = (time.monotonic() + 1800, 3)
+        tickets[token] = (time.monotonic() + 1800, 3, client)
     return token
 
 
 @app.post("/suggest")
-def suggestions(payload: Assistance):
-    if not set(payload.providers).intersection(configured()):
+def suggestions(payload: Assistance, request: Request):
+    selected = set(payload.providers).intersection(configured())
+    if not selected:
         return JSONResponse({"provider": None, "content": {}}, headers=NO_STORE)
     with lock:
         now = time.monotonic()
-        expires, remaining = tickets.get(payload.ticket, (0, 0))
-        if expires <= now or not remaining:
+        expires, remaining, client = tickets.get(payload.ticket, (0, 0, None))
+        if expires <= now or not remaining or client != request.cookies.get("rw_session"):
             raise HTTPException(403, "AI access expired. Continue editing or upload again.")
         if payload.primary and payload.providers != ["groq"]:
             raise HTTPException(422, "Select Groq for the first draft.")
@@ -129,9 +146,27 @@ def suggestions(payload: Assistance):
             calls.popleft()
         if len(calls) >= 6:
             raise HTTPException(429, "AI is busy. Keep editing or try again in a minute.")
-        tickets[payload.ticket] = (expires, remaining - 1)
+        while daily and daily[0] <= now - 86400:
+            daily.popleft()
+        recent = sessions.get(client, deque())
+        while recent and recent[0] <= now - 3600:
+            recent.popleft()
+        if len(recent) >= 10 or len(daily) + len(selected) > DAILY_LIMIT:
+            raise HTTPException(429, "AI allowance reached. Local editing and downloads still work.")
+        if not slots.acquire(blocking=False):
+            raise HTTPException(429, "AI is busy. Try again shortly or continue locally.")
+        tickets[payload.ticket] = (expires, remaining - 1, client)
         calls.append(now)
-    provider, content = suggest(payload.excerpt, payload.providers, primary=payload.primary)
+        daily.extend([now] * len(selected))
+        recent.append(now)
+        sessions[client] = recent
+        sessions.move_to_end(client)
+        if len(sessions) > 1024:
+            sessions.popitem(last=False)
+    try:
+        provider, content = suggest(payload.excerpt, payload.providers, primary=payload.primary)
+    finally:
+        slots.release()
     return JSONResponse({"provider": provider, "content": content.model_dump() if content else {}},
                         headers=NO_STORE)
 

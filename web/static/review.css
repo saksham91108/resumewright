@@ -37,3 +37,49 @@ body:has(#parse-choice[open]) { overflow: hidden }
 @media(max-width:560px) {
   .parse-actions button { width: 100%; justify-content: center }
 }
+
+/* Keep editing and export controls available beside the rendered page. */
+body { background: #f3f5f8 }
+.topbar { background: white }
+.topbar-inner,.review { max-width: 1600px }
+.topbar-inner { align-items: center; gap: 1.25rem; padding-block: .75rem }
+.topbar-inner a { font-size: .88rem; color: var(--ink-soft) }
+.tools { margin-left: auto; padding: 0; border: none; align-items: center; position: static }
+.tools label { display: flex; align-items: center; gap: .6rem; font: 500 .82rem var(--mono) }
+.tools select { border: 1px solid var(--grid); padding: .65rem; background: white; font: 600 .9rem var(--sans); color: var(--ink); border-radius: 6px }
+.tools button { min-height: 43px; border-radius: 6px }
+.review { padding-block: 1.75rem 5rem }
+.review h1 { max-width: none; font: 600 clamp(1.8rem,3vw,2.75rem)/1.12 var(--sans); letter-spacing: -.045em }
+.review h1 .dot { color: #d95a08 }
+.review section,.review details,.review .preview-button { border-radius: 8px }
+.review input:not([type=checkbox]),.review textarea { background: #fafbfc; border-radius: 5px }
+.review input:focus,.review textarea:focus { background: white }
+.fields,.inspector,.review label { min-width: 0 }
+.review .kicker { margin: 0 0 .8rem; text-transform: uppercase; letter-spacing: .08em; font-size: .76rem }
+.entry-actions { display: flex; flex-wrap: wrap; gap: .6rem }
+.entry-actions .preview-button { padding: .55rem .7rem; font-size: .77rem }
+.entry-actions .preview-button:not(:last-child) { color: var(--ink-soft) }
+.entry-actions .preview-button:last-child { margin-left: auto }
+#status:not(:empty) { position: sticky; top: 76px; width: fit-content; max-width: 100%; z-index: 5; padding: .7rem 1rem; margin-bottom: 1rem; background: var(--ink); color: white; border-radius: 6px }
+#gaps:not([hidden]) { background: #fff2de; color: #74350b; padding: 1rem; border-radius: 6px }
+.inspector { display: none }
+@media(min-width:1024px) {
+  .workspace { display: grid; grid-template-columns: minmax(0, 42fr) minmax(0,58fr); align-items: start; gap: 2vw }
+  .mobile-source { display: none }
+  .inspector { display: flex; flex-direction: column; position: sticky; top: 94px; height: calc(100dvh - 114px); background: white; border: 1px solid var(--grid); border-radius: 10px; overflow: hidden; box-shadow: 0 8px 28px #12203509 }
+  .modes { display: flex; gap: .35rem; padding: .65rem; align-items: center; border-bottom: 1px solid var(--grid) }
+  .modes button { cursor: pointer; border: none; background: white; color: var(--ink-soft); font: 600 .9rem var(--sans); border-radius: 5px; padding: .65rem .85rem }
+  .modes [aria-pressed=true] { background: var(--ink); color: white }
+  #sync { margin-left: auto; font: .78rem var(--mono); color: var(--ink-soft); padding-right: .5rem }
+  #live-frame,#original { flex: 1; min-height: 0; width: 100%; border: 0; max-height: none }
+  #original { padding: 1.5rem; line-height: 1.8; margin: 0 }
+}
+@media(max-width:800px) {
+  .topbar-inner { padding: .7rem 1rem; flex-wrap: wrap; gap: .6rem; justify-content: space-between }
+  .tools { width: 100%; display: grid; grid-template-columns: 1fr auto auto; gap: .4rem }
+  .tools label { font-size: 0; gap: 0; min-width: 0 }
+  .tools select { width: 100%; font-size: .82rem; padding: .5rem .2rem }
+  .tools button { white-space: nowrap; padding: .5rem; font-size: clamp(.66rem,2.6vw,.8rem) }
+  .review { padding-inline: .8rem }
+  #status:not(:empty) { top: 104px }
+}

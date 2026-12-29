@@ -5,21 +5,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Review your draft · ResumeWright</title>
   <link rel="stylesheet" href="/static/style.css?v=4">
-  <link rel="stylesheet" href="/static/review.css?v=2">
+  <link rel="stylesheet" href="/static/review.css?v=3">
 </head>
 <body>
 <header class="topbar"><div class="topbar-inner">
   <div class="brand">resumewright<span class="dot">.</span></div>
-  <a href="/">Start over</a>
+  <a href="/" id="restart">Start over</a>
+    <div class="tools">
+      <label>Template<select id="theme" form="editor">
+      {% for slug in themes %}<option value="{{ slug }}" {% if template == slug %}selected{% endif %}>{{ slug|capitalize }}</option>{% endfor %}
+      </select></label>
+      <button type="submit" form="editor" class="preview-button" value="render">Full preview</button>
+      <button type="submit" form="editor" class="btn" value="download">Download ZIP ↓</button>
+
+    </div>
+
 </div></header>
 <main class="wrap review">
-  <p class="kicker">03 / Review your draft</p>
-  <h1>Make it yours<span class="dot">.</span></h1>
+  <div id="status" role="status"></div>
+  <div class="workspace">
+  <div class="fields">
+  <p class="kicker">03 / Edit & export</p>
+  <h1>Review your portfolio<span class="dot">.</span></h1>
   <p id="draft-status" role="status">Draft prepared locally on this server.</p>
   <button id="restore" class="preview-button" type="button" hidden>Restore local draft</button>
   <p>Check the details, choose what to share and download before leaving. Your draft isn't saved.</p>
   <noscript>Enable JavaScript to edit and download this draft, or use the CLI.</noscript>
-  <details><summary>Compare with the extracted text</summary><pre>{{ source }}</pre></details>
+  <details class="mobile-source"><summary>Compare with the extracted text</summary><pre>{{ source }}</pre></details>
   <div id="gaps" role="status"></div>
   {% if 'groq' in providers %}
   <dialog id="parse-choice" aria-labelledby="parse-title">
@@ -61,26 +73,29 @@
       <label>Summary<textarea id="summary" rows="4"></textarea></label>
       <label>Skills, separated by commas<textarea id="skills" rows="2"></textarea></label>
     </section>
-    <section><h2>Contact details</h2><p>Only checked items appear in your portfolio.</p>
+    <section><h2>Contact details</h2><p>Choose what to publish. Check descriptions for private details too.</p>
       <div id="contact" class="pair"></div>
     </section>
     <div id="groups"></div>
     <section><label>Achievements and certifications, one per line<textarea id="achievements" rows="4"></textarea></label></section>
-    <div class="tools">
-      <label>Template<select id="theme">
-      {% for slug in themes %}<option value="{{ slug }}" {% if template == slug %}selected{% endif %}>{{ slug|capitalize }}</option>{% endfor %}
-      </select></label>
-      <button type="submit" class="preview-button" value="render">Preview</button>
-      <button type="submit" class="btn" value="download">Download ZIP ↓</button>
-      <span id="status" role="status"></span>
-    </div>
   </form>
+  </div>
+  <aside class="inspector" aria-label="Review panel">
+    <div class="modes">
+      <button type="button" id="view-live" aria-pressed="true">Live preview</button>
+      <button type="button" id="view-text" aria-pressed="false">Original text</button>
+      <span id="sync" role="status"></span>
+    </div>
+    <iframe title="Live portfolio" id="live-frame" sandbox=""></iframe>
+    <pre id="original" hidden>{{ source }}</pre>
+  </aside>
+  </div>
 </main>
 <dialog id="template-preview" aria-label="Portfolio preview">
   <div class="preview-bar"><strong>Portfolio preview</strong><button class="preview-button" autofocus>Back to editing</button></div>
   <iframe title="Your portfolio" sandbox=""></iframe>
 </dialog>
 <script type="application/json" id="draft">{{ draft|tojson }}</script>
-<script src="/static/review.js?v=2"></script>
+<script src="/static/review.js?v=3"></script>
 </body>
 </html>

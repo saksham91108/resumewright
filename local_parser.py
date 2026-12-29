@@ -7,9 +7,9 @@ HEADINGS = {
     "summary": "summary|professional summary|career objective|objective|about|about me|profile|personal profile",
     "skills": "skills|technical skills|key skills|technologies|core competencies|skills and tools",
     "education": "education|academic qualifications|educational qualifications|academic background",
-    "experience": "experience|work experience|professional experience|employment history|internships|work history",
-    "projects": "projects|personal projects|selected projects|academic projects|key projects",
-    "achievements": "achievements|awards|certifications|certificates|honors|awards and achievements",
+    "experience": "experience|work experience|professional experience|employment history|internships|work history|industry experience|internship experience|employment|relevant experience",
+    "projects": "projects|personal projects|selected projects|academic projects|key projects|research and projects|research projects|projects and research|project experience|notable projects|side projects|project work",
+    "achievements": "achievements|awards|certifications|certificates|honors|honours|honors and awards|awards and honors|certifications and awards|awards and achievements",
     "private": "contact|contact information|personal details|references|personal information|declaration",
 }
 ALIASES = {label: key for key, labels in HEADINGS.items() for label in labels.split("|")}
@@ -31,7 +31,9 @@ def split_sections(text):
         if not line:
             continue
         label, _, value = line.partition(":")
-        key = ALIASES.get(label.lower().strip().replace("&", "and"))
+        heading = re.sub(r"\s*(?:&|/)\s*", " and ", label.casefold().strip())
+        heading = re.sub(r"^(?:\d+[.)]|[•▪])\s*", "", heading)
+        key = ALIASES.get(" ".join(heading.rstrip(" -–—").split()))
         if section == "projects" and label.lower().strip() == "technologies" and value:
             key = None
         if key:
@@ -47,6 +49,28 @@ def items(line):
     return [part.strip() for part in re.split(r"[,;|•]", line) if part.strip()]
 
 
+def clean_description(value):
+    return "\n".join(re.sub(r"^\s*(?:[•▪●➢]|[-*]\s+)\s*", "", line).strip()
+                     for line in value.splitlines()).strip()
+
+
+def project_parts(text):
+    # Keep unspaced punctuation in names such as HTTP:2 and client-server.
+    return re.split(r":\s+|\s+[–—-]\s+", text, maxsplit=1)
+
+
+def clean_extraction(content):
+    """Normalise extracted fields before review. Never rewrite manual edits."""
+    for row in content.projects:
+        parts = project_parts(row.title)
+        if len(parts) == 2 and (not row.description or row.description == parts[1]):
+            row.title, row.description = parts
+    for row in content.projects + content.experience:
+        row.description = clean_description(row.description)
+    content.achievements = [clean_description(line) for line in content.achievements]
+    return content
+
+
 def entries(lines, kind):
     rows = []
     for line in lines:
@@ -58,11 +82,11 @@ def entries(lines, kind):
             if rows and match:
                 rows[-1]["technologies"] = items(match[1])
                 continue
+            parts = project_parts(clean)
             continuation = BULLET.match(line) or len(clean) > 85 or clean.endswith(".")
-            if rows and continuation and ":" not in clean and "|" not in clean:
+            if rows and continuation and len(parts) == 1 and "|" not in clean:
                 rows[-1]["description"] = (rows[-1]["description"] + "\n" + clean).strip()
                 continue
-            parts = re.split(r":\s+|\s+[–—-]\s+", clean, maxsplit=1)
             title, _, tech = parts[0].partition("|")
             rows.append(dict(title=title, description=parts[1] if len(parts) > 1 else "",
                              technologies=items(tech)))
@@ -133,7 +157,7 @@ def parse_local(text):
         if key in data:
             for value in contact.values():
                 data[key] = data[key].replace(value, "").strip(" |•")
-    return Profile.model_validate(data)
+    return clean_extraction(Profile.model_validate(data))
 
 
 def redact(text, name=""):
