@@ -1,6 +1,6 @@
+import json
 import os
 import sys
-import shutil
 import tempfile
 import time
 import uuid
@@ -14,7 +14,7 @@ from fastapi import FastAPI, Request, UploadFile, File, Form
 from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from jinja2 import Environment, FileSystemLoader
+from generator import render_page, render_portfolio
 
 from extractor import extract_text, ExtractionError
 from validator import validate_and_clean, check_file_exists, ValidationError
@@ -31,8 +31,6 @@ pages = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 # Vercel's filesystem is read-only except /tmp — use /tmp there, "web_output" locally.
 OUTPUT_DIR = "/tmp/outputs" if os.environ.get("VERCEL") else os.path.join(BASE_DIR, "web_output")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
-
-PORTFOLIO_TEMPLATES_DIR = os.path.join(BASE_DIR, "..", "templates")  # your existing templates1-4 folder
 
 # Maps the frontend's word-slug values to your existing templateN folders
 TEMPLATE_SLUGS = {
@@ -51,6 +49,15 @@ ALLOWED_EXTENSIONS = (".pdf", ".docx", ".txt")
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     return pages.TemplateResponse(request, "index.html", {"error": None})
+
+
+@app.get("/preview/{slug}", response_class=HTMLResponse)
+async def preview(slug: str):
+    if slug not in TEMPLATE_SLUGS:
+        return HTMLResponse("Unknown template", status_code=404)
+    with open(os.path.join(BASE_DIR, "sample.json"), encoding="utf-8") as sample:
+        html, _ = render_page(json.load(sample), TEMPLATE_SLUGS[slug], preview=True)
+    return HTMLResponse(html)
 
 
 @app.post("/generate", response_class=HTMLResponse)
@@ -99,18 +106,7 @@ async def generate(
         job_dir = os.path.join(OUTPUT_DIR, job_id)
         os.makedirs(job_dir, exist_ok=True)
 
-        template_folder = TEMPLATE_SLUGS[template]
-        template_dir = os.path.join(PORTFOLIO_TEMPLATES_DIR, template_folder)
-        env = Environment(loader=FileSystemLoader(template_dir))
-        rendered = env.get_template("portfolio_template.html").render(**data)
-
-        output_filename = "portfolio.html"
-        with open(os.path.join(job_dir, output_filename), "w", encoding="utf-8") as f:
-            f.write(rendered)
-
-        css_source = os.path.join(template_dir, "style.css")
-        if os.path.exists(css_source):
-            shutil.copy(css_source, os.path.join(job_dir, "style.css"))
+        output_filename = os.path.basename(render_portfolio(data, TEMPLATE_SLUGS[template], job_dir))
 
         elapsed = time.monotonic() - start_time
         duration_str = f"{elapsed:.1f}s"

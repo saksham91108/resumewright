@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>resumewright — resume in, portfolio out</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=3">
 </head>
 <body>
 
@@ -116,6 +116,7 @@
         </div>
 
       </div>
+      <button type="button" class="preview-button" id="show-preview">Preview Ledger ↗</button>
       <input type="hidden" name="template" id="template-input" value="ledger">
     </div>
 
@@ -136,6 +137,13 @@
 
   </form>
 
+  <dialog id="template-preview" aria-labelledby="preview-title">
+    <div class="preview-bar">
+      <strong id="preview-title"></strong>
+      <button class="preview-button" type="button" id="close-preview" autofocus>Close ×</button>
+    </div>
+    <iframe title="Sample portfolio" sandbox=""></iframe>
+  </dialog>
 </main>
 
 <footer class="footer wrap">
@@ -143,6 +151,6 @@
   <span>pdf in / static site out</span>
 </footer>
 
-<script src="/static/script.js?v=2"></script>
+<script src="/static/script.js?v=3"></script>
 </body>
 </html>
