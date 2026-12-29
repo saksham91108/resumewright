@@ -2,7 +2,7 @@
 
 Turn a PDF, DOCX or TXT resume into a static portfolio website. Compare four designs with the same sample profile, generate a portfolio from the web app or command line, then take the HTML and CSS with you.
 
-**Try it without an API key.** The four previews and template tests run locally. Generating a portfolio from an uploaded resume currently requires Gemini. The [hybrid workflow](#planned-hybrid-workflow) is on the roadmap.
+**No API key required.** Parse a resume, correct the draft, preview any of the four themes and download a complete site. For difficult sections you can [request suggestions](#optional-ai-assistance) from Groq or Gemini.
 
 [Quick start](#quick-start) · [Templates](#templates) · [Generation](#generate-a-portfolio) · [Deployment](#deploy-on-render) · [Contributing](#contributing)
 
@@ -45,33 +45,41 @@ The web app and CLI share a renderer. It hides empty sections and builds navigat
 
 ## Generate a portfolio
 
-> [!IMPORTANT]
-> Generation sends extracted resume text to Gemini, even when you run the app locally. Contact details are currently included. Use fictional data for testing. Google's [Gemini API terms](https://ai.google.dev/gemini-api/terms) require users to be at least 18 and prohibit submitting personal, sensitive or confidential information to unpaid services.
-
-For generation, eligible users can obtain a key from [Google AI Studio](https://aistudio.google.com/apikey). Create a local `.env` file in the repository root and restart the server.
-
-```dotenv
-GEMINI_API_KEY=replace_with_your_key
-```
-
-Keep the key on the server. Never put it in browser code, a portfolio or a commit.
-
 ### Web app
 
-1. Upload a PDF, DOCX or TXT file up to 10 MiB. The extracted text must contain at least 50 characters after trimming.
-2. Select a design and click **Generate portfolio**.
-3. Review the result against the source, especially names, dates, links and project descriptions. The model can make mistakes.
-4. Download and extract the ZIP. Open `portfolio.html` in a browser and keep `style.css` beside it.
+1. Select a PDF, DOCX or TXT file and a design. Uploads are limited to 10 MiB and the extracted text must be between 50 and 100,000 characters.
+2. Click **Review draft**. Compare the extracted text with the editable profile. Add or remove projects, jobs and education entries as needed.
+3. Check the contact fields you want to publish. They all start unchecked. Check free text for any personal details as well.
+4. Change the template or preview the result without leaving the editor. Download the ZIP before leaving the page.
+5. Extract the archive and open `portfolio.html` with `style.css` beside it. To publish on a static host, use `index.html` as the HTML filename.
+
+**Where does the data go?** Web uploads go to the server running ResumeWright. The default parser runs there without calling an AI service. Run the app on your own machine to keep uploads on your device. Temporary file copies are removed after extraction. Preview and ZIP responses are built in memory. The editor does not save drafts or create shareable result URLs.
 
 ### Command line
 
-Save a fictional resume as `demo.txt` in the repository root, then run the following command.
+Try the included fictional resume from the repository root.
 
 ```bash
-python app.py demo.txt
+python app.py tests/fixtures/engineer.txt
 ```
 
-Choose a template from 1 to 4 when prompted. The CLI writes `output/portfolio.html` and `output/style.css`. Copy both files elsewhere before generating another portfolio to preserve the previous version.
+Review the proposed profile in the terminal. Choose `e` to create an editable JSON file at a new path, edit it locally and reload it. Choose `y` to accept, then confirm individual contacts and select a template. Store drafts outside the repository and delete them when finished. The CLI overwrites `output/portfolio.html` and `output/style.css` on the next run.
+
+### Optional AI assistance
+
+Copy [.env.example](.env.example) to `.env` in the project root. Set only the keys you plan to offer, then restart the server. Keep keys out of Git and browser code.
+
+| Provider | Key | Default model | Optional override |
+| --- | --- | --- | --- |
+| [Groq](https://console.groq.com/keys) | `GROQ_API_KEY` | `openai/gpt-oss-120b` | `GROQ_MODEL` |
+| [Gemini](https://aistudio.google.com/apikey) | `GEMINI_API_KEY` | `gemini-3.6-flash` | `GEMINI_MODEL` |
+
+In **Optional AI assistance**, inspect and shorten the excerpt. The app omits the header and contact sections and masks common identifiers. This is a best-effort filter. Remove any remaining personal or confidential details before sending. Check the providers you approve for that request, then click **Send excerpt for suggestions**. Keep only suggestions supported by the original document.
+
+If both providers are checked, Groq runs first. Gemini is tried only when Groq fails or provides no usable content. If neither is available, continue editing locally. On the CLI, pass `--provider groq` and/or `--provider gemini` and confirm the displayed excerpt. The CLI offers suggestions for empty fields only.
+
+> [!IMPORTANT]
+> Check provider terms before using cloud assistance. [Gemini API terms](https://ai.google.dev/gemini-api/terms) require users to be at least 18 and prohibit submitting personal, sensitive or confidential information to unpaid services. A locally hosted app still sends the approved excerpt to a selected cloud provider.
 
 ### Scanned PDFs
 
@@ -84,39 +92,22 @@ pdftoppm -v
 
 For complex layouts, check the reading order carefully. A text-based PDF or DOCX can give cleaner results than a scan.
 
-## How it works today
-
-| Stage | Implementation |
-| --- | --- |
-| Read the document | [extractor.py](extractor.py) reads PDF text, DOCX paragraphs and tables, or plain text. |
-| Check the input | [validator.py](validator.py) rejects empty or short input and cleans whitespace. |
-| Structure the profile | [prompt_builder.py](prompt_builder.py) defines the JSON fields and instructs the model to use only supplied facts. [gemini_client.py](gemini_client.py) calls Gemini. |
-| Prepare the result | [json_processor.py](json_processor.py) strips code fences, parses JSON and supplies defaults for missing top-level fields. |
-| Render the site | [generator.py](generator.py) combines [shared markup](templates/base.html), [base styles](templates/base.css) and the chosen theme. |
-
-## Planned hybrid workflow
-
-The goal is to let someone finish a portfolio even when they have no API key, a provider is unavailable or a quota runs out. **These changes are planned.** The current generation path stops if Gemini fails.
+## Hybrid workflow
 
 ```mermaid
 flowchart TD
-    A[Extract resume text] --> B[Parse fields locally]
-    B --> C{Missing or ambiguous fields?}
-    C -->|No| G[Review and edit profile]
-    C -->|Yes| D{Cloud processing enabled?}
-    D -->|No| G
-    D -->|Yes| E[Mask personal details]
-    E --> F[Try configured AI providers]
-    F -->|Result or failure| G
-    G --> H[Validate and render portfolio]
+    A[Extract and validate text] --> B[Parse locally]
+    B --> C[Review draft]
+    C -->|Optional| D[Check masked excerpt]
+    D --> E[Try selected providers]
+    E -->|Accept suggestions or skip| C
+    C -->|Confirm fields| F[Validate profile]
+    F --> G[Preview or export]
 ```
 
-- [ ] Parse common sections and contact details locally with Python.
-- [ ] Keep personal details local and mask them before any optional cloud request.
-- [ ] Add Groq with GPT-OSS 120B as the first cloud option and retain Gemini as an optional provider.
-- [ ] Switch only among providers the user has enabled. Preserve locally extracted fields if all requests fail.
-- [ ] Let users correct fields and choose which contact details to publish before rendering.
-- [ ] Compare providers on the same fictional resumes, tracking missing fields, incorrect values and invented claims.
+[extractor.py](extractor.py) reads the file and [validator.py](validator.py) cleans the text. [local_parser.py](local_parser.py) recognises common English headings, dates, lists and contact details. Multi-column layouts, unusual headings and unlabelled project descriptions can be misclassified. Compare the draft with the original before publishing.
+
+[providers.py](providers.py) handles optional requests and fallback. [resume_profile.py](resume_profile.py) checks data types and structure. Neither the parser nor schema validation guarantees factual accuracy. [generator.py](generator.py) renders the selected theme for both interfaces.
 
 ## Deploy on Render
 
@@ -129,21 +120,28 @@ Create a [Render web service](https://render.com/docs/deploy-fastapi) connected 
 | Root directory | Leave blank |
 | Build command | `python -m pip install -r requirements.txt -r web/requirements.txt` |
 | Start command | `python -m uvicorn web.main:app --host 0.0.0.0 --port $PORT` |
-| Environment variable | `GEMINI_API_KEY` for resume generation |
+| Optional environment variables | `GROQ_API_KEY`, `GEMINI_API_KEY` |
 
-After deployment, visit `/preview/signal` on the service URL to check template rendering without calling Gemini. Test generation separately with a fictional text file. The Python build command alone does not install the OCR system tools.
+For a first deployment leave both keys blank. Open `/preview/signal`, then upload [the fictional resume](tests/fixtures/engineer.txt), edit a field and verify the ZIP. The Python build alone does not install OCR system tools.
 
-**Before accepting real resumes**, review provider terms, add access controls for generated files and define a deletion policy. The app removes the temporary upload after processing, but generated portfolios remain on the server filesystem. Anyone with the result link can access the files while they exist. Download the ZIP for a durable copy.
+**Before enabling AI on a public server**, add access controls and billing limits. Any visitor can use configured providers. The app caps suggestion requests at six per minute per worker, which is only a basic guard. Review upload limits, logging and retention at the hosting layer.
 
-## Contributing
-
-Run the template tests from the repository root without an API key.
+## Tests and comparison
 
 ```bash
 python -m unittest discover -s tests
+python benchmark.py
 ```
 
-The [tests](tests/test_portfolios.py) check preview and export consistency, section links, missing fields, escaping and profile URLs. They do not measure AI extraction accuracy.
+The tests use simulated provider responses. The benchmark checks two fictional resumes against hand-labelled JSON. It counts missing values, mismatches, extra values and values absent from the source text. Array order matters. A paraphrase can count as unsupported. This is a regression check, not an accuracy estimate for real resumes.
+
+To compare live providers on the bundled examples, configure keys and run the following command. This sends the filtered fixture excerpts to both services and may incur charges. The comparison excludes the headline kept in the local header.
+
+```bash
+python benchmark.py --provider groq --provider gemini
+```
+
+## Contributing
 
 Open a pull request against `main` from a feature branch. For template changes, compare all four previews at desktop and phone widths. Use fictional resumes in examples, screenshots and test fixtures.
 

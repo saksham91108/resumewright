@@ -1,15 +1,12 @@
 (function(){
   "use strict";
 
-  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
   /* ---------------- dropzone ---------------- */
   var dropzone = document.getElementById('dropzone');
   var fileInput = document.getElementById('file-input');
   var dzIcon = document.getElementById('dz-icon');
   var dzPrimary = document.getElementById('dz-primary');
   var dzSecondary = document.getElementById('dz-secondary');
-  var dzBrowse = document.getElementById('dz-browse');
   var formStatus = document.getElementById('form-status');
   var generateBtn = document.getElementById('generate-btn');
   var MAX_BYTES = 10 * 1024 * 1024;
@@ -143,123 +140,11 @@
     });
   });
 
-  /* ---------------- trace / progress ---------------- */
-  var nodes = Array.prototype.slice.call(document.querySelectorAll('.trace-node'));
-  var lines = Array.prototype.slice.call(document.querySelectorAll('.trace-line'));
-  var packet = document.getElementById('packet');
-  var nodePositions = [60,252,444,636,828];
-
-  function lightUpTo(index, state){
-    nodes.forEach(function(n){
-      var i = parseInt(n.getAttribute('data-node'),10);
-      n.classList.remove('done','active','error');
-      if(i < index) n.classList.add('done');
-      else if(i === index) n.classList.add(state || 'active');
-    });
-    lines.forEach(function(l){
-      var i = parseInt(l.getAttribute('data-line'),10);
-      l.classList.remove('done','active');
-      if(i < index) l.classList.add('done');
-      else if(i === index) l.classList.add('active');
-    });
-  }
-
-  function movePacket(fromIdx, toIdx, duration, cb){
-    if(reduceMotion){ cb && cb(); return; }
-    packet.classList.add('moving');
-    var start = nodePositions[fromIdx], end = nodePositions[toIdx];
-    var t0 = null;
-    function step(ts){
-      if(!t0) t0 = ts;
-      var p = Math.min((ts - t0) / duration, 1);
-      packet.setAttribute('cx', start + (end-start)*p);
-      if(p < 1) requestAnimationFrame(step);
-      else { packet.classList.remove('moving'); cb && cb(); }
-    }
-    requestAnimationFrame(step);
-  }
-
-  /* ---------------- stage readout + submit ---------------- */
-  var form = document.getElementById('generate-form');
-  var stageReadout = document.getElementById('stage-readout');
-  var stageLines = Array.prototype.slice.call(document.querySelectorAll('.stage-line'));
-  var btnLabel = document.getElementById('btn-label');
-
-  var STAGE_TIMING = [
-    {stage:'extract', node:1, ms:1400},
-    {stage:'validate', node:2, ms:1200},
-    {stage:'gemini', node:3, ms:5500},
-    {stage:'render', node:4, ms:1800}
-  ];
-
-  function setStageLine(stage, state){
-    stageLines.forEach(function(l){
-      if(l.getAttribute('data-stage') === stage){
-        l.classList.remove('active','done');
-        l.classList.add(state);
-        l.querySelector('.mark').textContent = state === 'done' ? '✓' : '▸';
-      }
-    });
-  }
-
-  function runOptimisticProgress(){
-    stageReadout.classList.add('visible');
-    lightUpTo(0,'done');
-    var idx = 0;
-    function next(){
-      if(idx >= STAGE_TIMING.length) return;
-      var s = STAGE_TIMING[idx];
-      var prevNode = idx; // node index just completed
-      setStageLine(s.stage,'active');
-      movePacket(prevNode, s.node, Math.min(s.ms, 900), function(){
-        lightUpTo(s.node,'active');
-      });
-      setTimeout(function(){
-        setStageLine(s.stage,'done');
-        idx++;
-        next();
-      }, s.ms);
-    }
-    next();
-  }
-
-  form.addEventListener('submit', function(e){
-    e.preventDefault();
-    if(generateBtn.disabled) return;
-
+  document.getElementById('generate-form').addEventListener('submit', function(){
     generateBtn.disabled = true;
-    generateBtn.classList.add('loading');
-    btnLabel.textContent = 'generating…';
-    formStatus.textContent = 'pipeline running — this takes 5–15s';
-    formStatus.classList.remove('error');
-
-    runOptimisticProgress();
-
-    var data = new FormData(form);
-    fetch(form.action, { method: 'POST', body: data })
-      .then(function(res){
-        lightUpTo(5,'done');
-        stageLines.forEach(function(l){ setStageLine(l.getAttribute('data-stage'),'done'); });
-        if(res.redirected){
-          window.location = res.url;
-          return;
-        }
-        return res.text().then(function(html){
-          document.open();
-          document.write(html);
-          document.close();
-        });
-      })
-      .catch(function(){
-        var activeNode = nodes.find(function(n){ return n.classList.contains('active'); });
-        var idx = activeNode ? parseInt(activeNode.getAttribute('data-node'),10) : 1;
-        lightUpTo(idx,'error');
-        generateBtn.disabled = false;
-        generateBtn.classList.remove('loading');
-        btnLabel.textContent = 'generate portfolio';
-        formStatus.textContent = 'generation failed — check file and retry';
-        formStatus.classList.add('error');
-      });
+    formStatus.textContent = 'Reading your résumé…';
   });
-
+  window.addEventListener('pageshow', function(event){
+    if(event.persisted) validateAndSet(fileInput.files[0]);
+  });
 })();

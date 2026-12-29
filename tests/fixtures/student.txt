@@ -1,0 +1,14 @@
+Casey Example
+Computer Science Student
+casey@example.org
+EDUCATION
+BSc Computer Science
+Example College
+2024 – 2027
+TECHNICAL SKILLS
+Languages: Python; Java
+Tools: Git | Docker
+ACADEMIC PROJECTS
+Study Buddy: A planner for study groups
+AWARDS
+• Student design award

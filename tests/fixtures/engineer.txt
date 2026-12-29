@@ -1,0 +1,18 @@
+Mira Shah
+Product Engineer
+mira@example.com | +91 98765 43210 | https://github.com/mira | linkedin.com/in/mira
+Summary
+I build maps using Python.
+Skills: Python, SQL, C++
+Experience
+Developer | Field Studio | Jan 2022 - Present
+- Improved map labels, fixed navigation.
+Projects
+Night Routes | Python, SQL
+- A map for commuters.
+Tree Atlas: A guide to city trees
+Technologies: TypeScript
+Education
+B.Tech | City Institute | 2019 - 2023
+Certifications
+Azure Fundamentals

@@ -1,0 +1,12 @@
+{
+  "headline": "Product Engineer",
+  "summary": "I build maps using Python.",
+  "skills": ["Python", "SQL", "C++"],
+  "experience": [{"title":"Developer","company":"Field Studio","duration":"Jan 2022 - Present","description":"Improved map labels, fixed navigation."}],
+  "projects": [
+    {"title":"Night Routes","description":"A map for commuters.","technologies":["Python","SQL"]},
+    {"title":"Tree Atlas","description":"A guide to city trees","technologies":["TypeScript"]}
+  ],
+  "education":[{"degree":"B.Tech","institution":"City Institute","years":"2019 - 2023"}],
+  "achievements":["Azure Fundamentals"]
+}

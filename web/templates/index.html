@@ -11,7 +11,7 @@
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand">resumewright<span class="dot">.</span></div>
-    <div class="version">v1.0 — pdf→portfolio pipeline</div>
+    <div class="version">local parser · optional AI</div>
   </div>
 </header>
 
@@ -30,7 +30,7 @@
 
       <g class="trace-node done" data-node="0" transform="translate(60,45)">
         <circle class="trace-node-circle" r="9"></circle>
-        <text class="trace-node-label" y="-18" text-anchor="middle">pdf</text>
+        <text class="trace-node-label" y="-18" text-anchor="middle">file</text>
       </g>
       <g class="trace-node" data-node="1" transform="translate(252,45)">
         <circle class="trace-node-circle" r="9"></circle>
@@ -38,11 +38,11 @@
       </g>
       <g class="trace-node" data-node="2" transform="translate(444,45)">
         <circle class="trace-node-circle" r="9"></circle>
-        <text class="trace-node-label" y="-18" text-anchor="middle">validate</text>
+        <text class="trace-node-label" y="-18" text-anchor="middle">parse</text>
       </g>
       <g class="trace-node" data-node="3" transform="translate(636,45)">
         <circle class="trace-node-circle" r="9"></circle>
-        <text class="trace-node-label" y="-18" text-anchor="middle">gemini</text>
+        <text class="trace-node-label" y="-18" text-anchor="middle">review</text>
       </g>
       <g class="trace-node" data-node="4" transform="translate(828,45)">
         <circle class="trace-node-circle" r="9"></circle>
@@ -54,9 +54,10 @@
   <section class="hero">
     <p class="eyebrow"><span class="bar"></span>resume compiler</p>
     <h1>Feed it a résumé.<br>Get back a <span class="accent">portfolio</span>.</h1>
-    <p class="sub">Upload a PDF. It's parsed, validated, run through Gemini for structure, and rendered into a live site — five stages, no manual work in between.</p>
+    <p class="sub">Upload a PDF, DOCX or TXT file. The server prepares an editable draft without an AI key. Only you decide whether to send an excerpt to an AI provider.</p>
   </section>
 
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
   <form id="generate-form" action="/generate" method="POST" enctype="multipart/form-data" novalidate>
 
     <div class="panel">
@@ -123,16 +124,9 @@
     <div class="generate-bar">
       <span class="status-text" id="form-status">no file selected</span>
       <button type="submit" class="btn" id="generate-btn" disabled>
-        <span id="btn-label">generate portfolio</span>
+        <span id="btn-label">review draft</span>
         <span class="arrow">→</span>
       </button>
-    </div>
-
-    <div class="stage-readout" id="stage-readout">
-      <div class="stage-line" data-stage="extract"><span class="mark">○</span> extracting text from pdf</div>
-      <div class="stage-line" data-stage="validate"><span class="mark">○</span> validating structure</div>
-      <div class="stage-line" data-stage="gemini"><span class="mark">○</span> asking gemini to structure profile</div>
-      <div class="stage-line" data-stage="render"><span class="mark">○</span> rendering portfolio</div>
     </div>
 
   </form>
@@ -147,10 +141,10 @@
 </main>
 
 <footer class="footer wrap">
-  <span>resumewright — pipeline v1.0</span>
-  <span>pdf in / static site out</span>
+  <span>resumewright — portfolio builder</span>
+  <span>résumé in / static site out</span>
 </footer>
 
-<script src="/static/script.js?v=3"></script>
+<script src="/static/script.js?v=4"></script>
 </body>
 </html>

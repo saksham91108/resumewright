@@ -1,172 +1,143 @@
+import io
 import json
 import os
 import sys
 import tempfile
 import time
-import uuid
 import zipfile
-import io
+from collections import deque
+from pathlib import Path
+from threading import Lock
+from typing import Literal
 
-# Allow importing extractor.py, validator.py, etc. from the parent project folder
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from fastapi import FastAPI, Request, UploadFile, File, Form
-from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from generator import render_page, render_portfolio
+from pydantic import BaseModel, Field, ValidationError as SchemaError
 
-from extractor import extract_text, ExtractionError
-from validator import validate_and_clean, check_file_exists, ValidationError
-from gemini_client import generate_content, GeminiConfigError, GeminiAPIError
-from prompt_builder import build_prompt
-from json_processor import process_gemini_response, JSONParseError
+BASE = Path(__file__).resolve().parent
+sys.path.insert(0, str(BASE.parent))
 
-app = FastAPI(title="resumewright")
+from extractor import ExtractionError, extract_text
+from generator import render_page
+from local_parser import cloud_excerpt, parse_local
+from providers import configured, suggest
+from resume_profile import Profile
+from validator import ValidationError, validate_and_clean
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
-pages = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
-
-# Vercel's filesystem is read-only except /tmp — use /tmp there, "web_output" locally.
-OUTPUT_DIR = "/tmp/outputs" if os.environ.get("VERCEL") else os.path.join(BASE_DIR, "web_output")
-os.makedirs(OUTPUT_DIR, exist_ok=True)
-
-# Maps the frontend's word-slug values to your existing templateN folders
-TEMPLATE_SLUGS = {
-    "ledger": "template1",
-    "terminal": "template2",
-    "signal": "template3",
-    "dynamic": "template4",
-}
-
-MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10MB, matches frontend's stated limit
+app = FastAPI(title="ResumeWright")
+app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+pages = Jinja2Templates(directory=BASE / "templates")
+THEMES = {"ledger": "template1", "terminal": "template2", "signal": "template3", "dynamic": "template4"}
+MAX_BYTES = 10 * 1024 * 1024
+NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
 
-ALLOWED_EXTENSIONS = (".pdf", ".docx", ".txt")
+@app.exception_handler(RequestValidationError)
+async def invalid_payload(request, exc):
+    return JSONResponse({"detail": "Check your fields and shorten unusually long entries."},
+                        status_code=422, headers=NO_STORE)
 
 
 @app.get("/", response_class=HTMLResponse)
-async def index(request: Request):
-    return pages.TemplateResponse(request, "index.html", {"error": None})
+def index(request: Request):
+    return pages.TemplateResponse(request=request, name="index.html", context={"error": None})
 
 
 @app.get("/preview/{slug}", response_class=HTMLResponse)
-async def preview(slug: str):
-    if slug not in TEMPLATE_SLUGS:
-        return HTMLResponse("Unknown template", status_code=404)
-    with open(os.path.join(BASE_DIR, "sample.json"), encoding="utf-8") as sample:
-        html, _ = render_page(json.load(sample), TEMPLATE_SLUGS[slug], preview=True)
-    return HTMLResponse(html)
+def preview(slug: str):
+    if slug not in THEMES:
+        raise HTTPException(404, "Unknown template")
+    sample = json.loads((BASE / "sample.json").read_text(encoding="utf-8"))
+    return HTMLResponse(render_page(sample, THEMES[slug], preview=True)[0])
 
 
 @app.post("/generate", response_class=HTMLResponse)
-async def generate(
-    request: Request,
-    resume: UploadFile = File(...),
-    template: str = Form("ledger"),
-):
-    start_time = time.monotonic()
+def generate(request: Request, resume: UploadFile = File(...), template: str = Form("ledger")):
+    def error(message):
+        return pages.TemplateResponse(request=request, name="index.html", context={"error": message},
+                                      status_code=400, headers=NO_STORE)
 
-    def error_page(message: str, status_code: int = 400):
-        return pages.TemplateResponse(
-            request,
-            "index.html",
-            {"error": message},
-            status_code=status_code,
-        )
-
-    if template not in TEMPLATE_SLUGS:
-        return error_page("Invalid template selection.")
-
-    filename_lower = (resume.filename or "").lower()
-    if not resume.filename or not filename_lower.endswith(ALLOWED_EXTENSIONS):
-        return error_page("Please upload a .pdf, .docx, or .txt file.")
-
-    contents = await resume.read()
-    if len(contents) > MAX_UPLOAD_BYTES:
-        return error_page("File over 10mb.")
-
-    original_filename = resume.filename
-
-    upload_ext = os.path.splitext(filename_lower)[1]
-    with tempfile.NamedTemporaryFile(delete=False, suffix=upload_ext) as tmp:
-        tmp.write(contents)
-        tmp_path = tmp.name
-
+    ext = Path(resume.filename or "").suffix.lower()
+    if template not in THEMES or ext not in (".pdf", ".docx", ".txt"):
+        return error("Select a template and upload a PDF, DOCX or TXT file.")
+    contents = resume.file.read(MAX_BYTES + 1)
+    if len(contents) > MAX_BYTES:
+        return error("Choose a file no larger than 10 MiB.")
     try:
-        check_file_exists(tmp_path)
-        raw_text = extract_text(tmp_path)
-        cleaned_text = validate_and_clean(raw_text)
-        prompt = build_prompt(cleaned_text)
-        gemini_response = generate_content(prompt)
-        data = process_gemini_response(gemini_response)
-
-        job_id = uuid.uuid4().hex[:10]
-        job_dir = os.path.join(OUTPUT_DIR, job_id)
-        os.makedirs(job_dir, exist_ok=True)
-
-        output_filename = os.path.basename(render_portfolio(data, TEMPLATE_SLUGS[template], job_dir))
-
-        elapsed = time.monotonic() - start_time
-        duration_str = f"{elapsed:.1f}s"
-        portfolio_url = f"/view/{job_id}/{output_filename}"
-
-        return pages.TemplateResponse(
-            request,
-            "result.html",
-            {
-                "job_id": job_id,
-                "filename": output_filename,
-                "template": template,
-                "portfolio_url": portfolio_url,
-                "duration": duration_str,
-                "name": data.get("name", "your"),
-            },
-        )
-
-    except ValidationError as e:
-        return error_page(str(e))
-    except ExtractionError as e:
-        return error_page(f"Could not read this PDF: {e}")
-    except GeminiConfigError as e:
-        return error_page(f"Server configuration error: {e}", status_code=500)
-    except GeminiAPIError as e:
-        return error_page(f"AI service error, please try again: {e}", status_code=502)
-    except JSONParseError as e:
-        return error_page(f"Could not process the AI response: {e}", status_code=502)
-    finally:
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / ("input" + ext)
+            path.write_bytes(contents)
+            text = validate_and_clean(extract_text(str(path)))
+    except ValidationError as exc:
+        return error(str(exc))
+    except (ExtractionError, OSError):
+        return error("Could not read this document. Try a text-based PDF, DOCX or TXT file.")
+    if len(text) > 100000:
+        return error("Please shorten the résumé to 100,000 characters or fewer.")
+    try:
+        draft = parse_local(text)
+    except SchemaError:
+        # Keep the original text available for manual entry even for unusual layouts.
+        draft = Profile()
+    return pages.TemplateResponse(request=request, name="result.html", headers=NO_STORE, context={
+        "draft": draft.model_dump(), "source": text, "template": template, "themes": THEMES,
+        "excerpt": cloud_excerpt(text, draft), "providers": configured(),
+    })
 
 
-@app.get("/view/{job_id}/{filename}")
-async def view_output(job_id: str, filename: str):
-    job_dir = os.path.join(OUTPUT_DIR, job_id)
-    file_path = os.path.join(job_dir, filename)
-    if not os.path.isfile(file_path):
-        return HTMLResponse("Not found", status_code=404)
-    return FileResponse(file_path)
+class Assistance(BaseModel):
+    excerpt: str = Field(min_length=1, max_length=12000)
+    providers: list[Literal["groq", "gemini"]] = Field(min_length=1, max_length=2)
 
 
-@app.get("/download/{job_id}/{filename}")
-async def download_output(job_id: str, filename: str):
-    """Download the full portfolio (HTML + CSS) as a single zip so styling isn't lost."""
-    job_dir = os.path.join(OUTPUT_DIR, job_id)
-    if not os.path.isdir(job_dir):
-        return HTMLResponse("Not found", status_code=404)
+# Bound calls per worker even when clients share a provider key.
+calls = deque()
+lock = Lock()
 
+
+@app.post("/suggest")
+def suggestions(payload: Assistance):
+    if not set(payload.providers).intersection(configured()):
+        return JSONResponse({"provider": None, "content": {}}, headers=NO_STORE)
+    with lock:
+        now = time.monotonic()
+        while calls and calls[0] < now - 60:
+            calls.popleft()
+        if len(calls) >= 6:
+            raise HTTPException(429, "AI is busy. Keep editing or try again in a minute.")
+        calls.append(now)
+    provider, content = suggest(payload.excerpt, payload.providers)
+    return JSONResponse({"provider": provider, "content": content.model_dump() if content else {}},
+                        headers=NO_STORE)
+
+
+class Export(BaseModel):
+    template: Literal["ledger", "terminal", "signal", "dynamic"]
+    profile: Profile
+
+
+@app.post("/render", response_class=HTMLResponse)
+def render(payload: Export):
+    return export(payload, preview=True)
+
+
+@app.post("/download")
+def download(payload: Export):
+    return export(payload, preview=False)
+
+
+def export(payload, preview):
+    if not payload.profile.name:
+        raise HTTPException(422, "Enter a display name before exporting.")
+    html, css = render_page(payload.profile.model_dump(), THEMES[payload.template], preview=preview)
+    if preview:
+        return HTMLResponse(html, headers=NO_STORE)
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        for fname in os.listdir(job_dir):
-            fpath = os.path.join(job_dir, fname)
-            if os.path.isfile(fpath):
-                zf.write(fpath, arcname=fname)
-    buffer.seek(0)
-
-    zip_name = "portfolio.zip"
-    return StreamingResponse(
-        buffer,
-        media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{zip_name}"'},
-    )
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("portfolio.html", html)
+        archive.writestr("style.css", css)
+    return Response(buffer.getvalue(), media_type="application/zip", headers={
+        **NO_STORE, "Content-Disposition": 'attachment; filename="portfolio.zip"'})

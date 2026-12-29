@@ -1,6 +1,5 @@
 import os
 import pdfplumber
-import pytesseract
 from pdf2image import convert_from_path
 from docx import Document
 
@@ -24,6 +23,7 @@ def extract_text_direct(pdf_path):
 
 def extract_text_ocr(pdf_path):
     """Fallback: rasterize PDF pages to images and run OCR."""
+    import pytesseract
     images = convert_from_path(pdf_path)
     text_parts = []
     for img in images:

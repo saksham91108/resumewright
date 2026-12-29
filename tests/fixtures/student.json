@@ -1,0 +1,7 @@
+{
+  "headline":"Computer Science Student",
+  "education":[{"degree":"BSc Computer Science","institution":"Example College","years":"2024 – 2027"}],
+  "skills":["Python","Java","Git","Docker"],
+  "projects":[{"title":"Study Buddy","description":"A planner for study groups"}],
+  "achievements":["Student design award"]
+}
