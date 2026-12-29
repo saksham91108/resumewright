@@ -1,159 +1,150 @@
-# resumewright
+# ResumeWright
 
-AI-assisted resume → portfolio generator. Upload a resume (PDF, DOCX, or TXT), and Gemini extracts structured content that gets rendered into a styled, static portfolio website — no invented information, no manual copy-pasting.
+Turn a PDF, DOCX or TXT resume into a static portfolio website. Compare four designs with the same sample profile, generate a portfolio from the web app or command line, then take the HTML and CSS with you.
 
-Live pipeline: `resume file → extract → validate → Gemini → JSON → render → portfolio.html`
+**Try it without an API key.** The four previews and template tests run locally. Generating a portfolio from an uploaded resume currently requires Gemini. The [hybrid workflow](#planned-hybrid-workflow) is on the roadmap.
 
-Two ways to use it:
-- **CLI** (`app.py`) — generate a portfolio from the terminal
-- **Web app** (`web/`) — FastAPI-powered upload UI with a live template picker, deployable to Vercel
+[Quick start](#quick-start) · [Templates](#templates) · [Generation](#generate-a-portfolio) · [Deployment](#deploy-on-render) · [Contributing](#contributing)
 
-## How it works
+## Quick start
 
-```
-resume.pdf / .docx / .txt
-    ↓  extractor.py       (pdfplumber + OCR fallback for PDFs, python-docx for DOCX, plain read for TXT)
-raw text
-    ↓  validator.py        (checks empty/too short, cleans whitespace)
-cleaned text
-    ↓  prompt_builder.py   (controlled, no-hallucination prompt + JSON schema)
-    ↓  gemini_client.py    (sends to Gemini)
-raw JSON response
-    ↓  json_processor.py   (strips code fences, parses, normalizes shape)
-structured data (dict)
-    ↓  generator.py        (renders via Jinja2 into one of 4 templates)
-portfolio.html + style.css
-```
+Run these commands from a terminal with Python 3 and Git installed.
 
-## Project structure
-
-```
-resumewright/
-├── app.py                  # CLI entry point
-├── extractor.py             # PDF/DOCX/TXT text extraction
-├── validator.py             # validation & cleaning
-├── gemini_client.py         # Gemini API integration
-├── prompt_builder.py        # controlled prompt + JSON schema
-├── json_processor.py        # parses/validates Gemini's JSON response
-├── generator.py              # renders HTML via Jinja2, template picker (CLI)
-├── templates/                # 4 portfolio templates (template1–template4)
-├── sample_resumes/           # test files
-├── output/                   # CLI-generated portfolio.html + style.css
-├── web/                      # FastAPI web app
-│   ├── main.py                # routes: /, /generate, /view, /download
-│   ├── templates/             # index.html (upload), result.html
-│   ├── static/                # style.css, script.js
-│   ├── requirements.txt
-│   └── vercel.json
-├── .env.example
-├── requirements.txt
-├── ai_usage_log.md
-└── README.md
-```
-
-## Setup (local)
-
-**1. Clone and create a virtual environment**
 ```bash
 git clone https://github.com/saksham91108/resumewright.git
 cd resumewright
-python -m venv venv
-venv\Scripts\Activate.ps1        # Windows
-source venv/bin/activate         # macOS/Linux
-pip install -r requirements.txt
-pip install -r web/requirements.txt   # only needed if running the web app
+python -m venv .venv
 ```
 
-**2. Install system dependencies (required for scanned-PDF OCR fallback only)**
+Activate the environment with the command for your shell.
 
-Not needed for DOCX/TXT, or for PDFs with real embedded text — only for scanned/image-based PDFs.
-- **Tesseract OCR:** https://github.com/UB-Mannheim/tesseract/wiki
-- **Poppler:** https://github.com/oschwartz10612/poppler-windows/releases
+| Shell | Command |
+| --- | --- |
+| Windows PowerShell | `.\.venv\Scripts\Activate.ps1` |
+| macOS or Linux | `source .venv/bin/activate` |
 
-Add both to your system PATH, then verify:
+From the repository root, install both sets of dependencies and start FastAPI.
+
+```bash
+python -m pip install -r requirements.txt -r web/requirements.txt
+python -m uvicorn web.main:app --reload
+```
+
+Open [localhost:8000](http://127.0.0.1:8000), choose a template and select **Preview**. Each design uses the fictional profile in [web/sample.json](web/sample.json), so you can compare layouts without uploading a file.
+
+## Templates
+
+| Design | Visual style | Local preview |
+| --- | --- | --- |
+| **Ledger** | Dark editorial layout with serif headings, copper accents and numbered sections | [Open Ledger](http://127.0.0.1:8000/preview/ledger) |
+| **Terminal** | Monospace type, command-style navigation and pixel artwork | [Open Terminal](http://127.0.0.1:8000/preview/terminal) |
+| **Signal** | Light layout with a personal monogram, profile column and experience timeline | [Open Signal](http://127.0.0.1:8000/preview/signal) |
+| **Dynamic** | Bold typography, colourful project cards and motion that respects reduced-motion preferences | [Open Dynamic](http://127.0.0.1:8000/preview/dynamic) |
+
+The web app and CLI share a renderer. It hides empty sections and builds navigation from the sections present in the profile. The exported site works offline with both files in the same folder.
+
+## Generate a portfolio
+
+> [!IMPORTANT]
+> Generation sends extracted resume text to Gemini, even when you run the app locally. Contact details are currently included. Use fictional data for testing. Google's [Gemini API terms](https://ai.google.dev/gemini-api/terms) require users to be at least 18 and prohibit submitting personal, sensitive or confidential information to unpaid services.
+
+For generation, eligible users can obtain a key from [Google AI Studio](https://aistudio.google.com/apikey). Create a local `.env` file in the repository root and restart the server.
+
+```dotenv
+GEMINI_API_KEY=replace_with_your_key
+```
+
+Keep the key on the server. Never put it in browser code, a portfolio or a commit.
+
+### Web app
+
+1. Upload a PDF, DOCX or TXT file up to 10 MiB. The extracted text must contain at least 50 characters after trimming.
+2. Select a design and click **Generate portfolio**.
+3. Review the result against the source, especially names, dates, links and project descriptions. The model can make mistakes.
+4. Download and extract the ZIP. Open `portfolio.html` in a browser and keep `style.css` beside it.
+
+### Command line
+
+Save a fictional resume as `demo.txt` in the repository root, then run the following command.
+
+```bash
+python app.py demo.txt
+```
+
+Choose a template from 1 to 4 when prompted. The CLI writes `output/portfolio.html` and `output/style.css`. Copy both files elsewhere before generating another portfolio to preserve the previous version.
+
+### Scanned PDFs
+
+The extractor first tries to read embedded PDF text. Its OCR fallback also needs [Tesseract](https://github.com/tesseract-ocr/tesseract) and [Poppler](https://poppler.freedesktop.org/) installed on the machine running the app. Check that both are on the system path.
+
 ```bash
 tesseract --version
 pdftoppm -v
 ```
 
-**3. Get your own Gemini API key**
+For complex layouts, check the reading order carefully. A text-based PDF or DOCX can give cleaner results than a scan.
 
-Generate one at https://aistudio.google.com/apikey. **Do not use anyone else's key, and never commit yours.**
+## How it works today
 
-Create your own `.env` file in the project root (copy `.env.example`):
+| Stage | Implementation |
+| --- | --- |
+| Read the document | [extractor.py](extractor.py) reads PDF text, DOCX paragraphs and tables, or plain text. |
+| Check the input | [validator.py](validator.py) rejects empty or short input and cleans whitespace. |
+| Structure the profile | [prompt_builder.py](prompt_builder.py) defines the JSON fields and instructs the model to use only supplied facts. [gemini_client.py](gemini_client.py) calls Gemini. |
+| Prepare the result | [json_processor.py](json_processor.py) strips code fences, parses JSON and supplies defaults for missing top-level fields. |
+| Render the site | [generator.py](generator.py) combines [shared markup](templates/base.html), [base styles](templates/base.css) and the chosen theme. |
+
+## Planned hybrid workflow
+
+The goal is to let someone finish a portfolio even when they have no API key, a provider is unavailable or a quota runs out. **These changes are planned.** The current generation path stops if Gemini fails.
+
+```mermaid
+flowchart TD
+    A[Extract resume text] --> B[Parse fields locally]
+    B --> C{Missing or ambiguous fields?}
+    C -->|No| G[Review and edit profile]
+    C -->|Yes| D{Cloud processing enabled?}
+    D -->|No| G
+    D -->|Yes| E[Mask personal details]
+    E --> F[Try configured AI providers]
+    F -->|Result or failure| G
+    G --> H[Validate and render portfolio]
 ```
-GEMINI_API_KEY=your_own_key_here
-```
 
-`.env` is gitignored — every contributor needs their own local copy with their own key.
+- [ ] Parse common sections and contact details locally with Python.
+- [ ] Keep personal details local and mask them before any optional cloud request.
+- [ ] Add Groq with GPT-OSS 120B as the first cloud option and retain Gemini as an optional provider.
+- [ ] Switch only among providers the user has enabled. Preserve locally extracted fields if all requests fail.
+- [ ] Let users correct fields and choose which contact details to publish before rendering.
+- [ ] Compare providers on the same fictional resumes, tracking missing fields, incorrect values and invented claims.
 
-## Running it
+## Deploy on Render
 
-**CLI:**
-```bash
-python app.py sample_resumes/sample.pdf
-```
-Prompts you to pick a template (1–4), then writes `output/portfolio.html` + `output/style.css`.
+Create a [Render web service](https://render.com/docs/deploy-fastapi) connected to this repository. Use the repository root so the app can import the Python modules and find all four templates.
 
-**Web app:**
-```bash
-cd web
-uvicorn main:app --reload
-```
-Open `http://127.0.0.1:8000`.
+| Setting | Value |
+| --- | --- |
+| Branch | `main` |
+| Runtime | Python |
+| Root directory | Leave blank |
+| Build command | `python -m pip install -r requirements.txt -r web/requirements.txt` |
+| Start command | `python -m uvicorn web.main:app --host 0.0.0.0 --port $PORT` |
+| Environment variable | `GEMINI_API_KEY` for resume generation |
 
-## Supported input formats
+After deployment, visit `/preview/signal` on the service URL to check template rendering without calling Gemini. Test generation separately with a fictional text file. The Python build command alone does not install the OCR system tools.
 
-`.pdf` (direct text extraction, OCR fallback for scanned PDFs), `.docx` (paragraphs + table cells), `.txt` (plain text, multi-encoding fallback).
+**Before accepting real resumes**, review provider terms, add access controls for generated files and define a deletion policy. The app removes the temporary upload after processing, but generated portfolios remain on the server filesystem. Anyone with the result link can access the files while they exist. Download the ZIP for a durable copy.
 
-## Deploying the web app (Vercel)
+## Contributing
 
-1. `vercel.json` must sit at the repo root pointing into `web/` (already configured)
-2. In the Vercel dashboard → Project Settings → Environment Variables, set `GEMINI_API_KEY` — Vercel does **not** read your local `.env`
-3. **Known limitation:** Vercel's serverless functions can't run Tesseract, so scanned/image-based PDFs won't OCR-fallback in production. Direct-text PDFs, DOCX, and TXT all work fine. This works normally when run locally.
-4. Generated output is written to `/tmp` on Vercel, which is ephemeral — fine for "generate → view/download immediately," not for permanent hosting of past results.
-
-## Prompt design
-
-The Gemini prompt (`prompt_builder.py`) enforces: use only resume-stated information (no invented skills/dates/companies), return empty values for missing sections instead of placeholder text, and return valid JSON only. `json_processor.py` defensively strips markdown code fences and safely parses the response regardless.
-
-## Model choice
-
-Uses the `gemini-flash-latest` alias rather than a pinned version — pinned model names were retired by Google multiple times during development, breaking the app each time. The alias tracks whatever Google currently recommends.
-
-## Limitations
-
-- OCR accuracy on scanned/image PDFs depends on Tesseract and can struggle with unusual fonts or multi-column layouts
-- No automated fact-checking pass beyond prompt constraints — Gemini's output is treated as a draft and relies on the prompt's anti-hallucination rules
-- English-language resumes assumed
-- OCR fallback unavailable in the Vercel deployment (see above)
-
-## Testing
-
-All required test cases pass: missing file, empty/too-short resume, valid resume, missing sections (hidden, not fabricated), missing API key, invalid API key, malformed JSON from Gemini, and corrupted/unreadable file — each fails with a clean, specific error rather than a crash.
-
-## Contributors
-
-- [@saksham91108](https://github.com/saksham91108) — project owner
-- Contributor 2
-- Contributor 3
-- Contributor 4
-- Contributor 5
-
-Each contributor works with their **own local `.env`** containing their **own Gemini API key** — keys are never shared or committed. See "Setup (local)" above.
-
-## Working as a team — quick reference
-
-**Project owner** pushes the initial repo (see setup commands below). **Everyone else** clones and works on feature branches:
+Run the template tests from the repository root without an API key.
 
 ```bash
-git clone https://github.com/saksham91108/resumewright.git
-cd resumewright
-git checkout -b your-feature-branch
-# make changes
-git add .
-git commit -m "describe your change"
-git push origin your-feature-branch
+python -m unittest discover -s tests
 ```
-Then open a Pull Request on GitHub into `main` rather than pushing straight to `main`.
 
+The [tests](tests/test_portfolios.py) check preview and export consistency, section links, missing fields, escaping and profile URLs. They do not measure AI extraction accuracy.
+
+Open a pull request against `main` from a feature branch. For template changes, compare all four previews at desktop and phone widths. Use fictional resumes in examples, screenshots and test fixtures.
+
+[Project owner](https://github.com/saksham91108) · [Contributors](https://github.com/saksham91108/resumewright/graphs/contributors) · [Report an issue](https://github.com/saksham91108/resumewright/issues)
