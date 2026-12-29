@@ -353,14 +353,14 @@ h1 .accent{color:var(--amber);}
   border-radius:1px;
 }
 /* per-template mini palettes */
-.tmpl-ledger .tmpl-swatch{background:#181C24;}
-.tmpl-ledger .tmpl-swatch span{background:#E7C36B;width:30%;}
+.tmpl-ledger .tmpl-swatch{background:#161613;}
+.tmpl-ledger .tmpl-swatch span{background:#f1ae79;width:30%;}
 .tmpl-terminal .tmpl-swatch{background:#0C1210;}
 .tmpl-terminal .tmpl-swatch span{background:#3ADB7A;width:40%;font-family:var(--mono);}
-.tmpl-signal .tmpl-swatch{background:#F5F2EC;}
-.tmpl-signal .tmpl-swatch span{background:#2B4C7E;width:35%;}
-.tmpl-dynamic .tmpl-swatch{background:linear-gradient(135deg,#1B1035,#3B1F63);}
-.tmpl-dynamic .tmpl-swatch span{background:#C77DFF;width:45%;}
+.tmpl-signal .tmpl-swatch{background:#f6f7f2;}
+.tmpl-signal .tmpl-swatch span{background:#095d50;width:35%;}
+.tmpl-dynamic .tmpl-swatch{background:linear-gradient(135deg,#101114,#3853ff);}
+.tmpl-dynamic .tmpl-swatch span{background:#d7ff58;width:45%;}
 
 .tmpl-meta{
   padding:12px;
@@ -542,3 +542,16 @@ h1 .accent{color:var(--amber);}
   position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
   clip:rect(0,0,0,0);white-space:nowrap;border:0;
 }
+
+.preview-button {
+  background: var(--paper); color: var(--ink); border: 1px solid var(--grid);
+  padding: .65rem 1rem; font: 600 .85rem var(--mono); cursor: pointer;
+}
+.preview-button:hover { border-color: var(--ink) }
+#show-preview { margin-top: .8rem }
+#template-preview { width: 96vw; height: 94dvh; padding: 0; border: none }
+#template-preview[open] { display: flex; flex-direction: column }
+#template-preview::backdrop { background: #0e1626aa }
+.preview-bar { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .75rem }
+#template-preview iframe { width: 100%; border: 0; flex: 1 }
+body:has(#template-preview[open]) { overflow: hidden }

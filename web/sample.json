@@ -1,0 +1,15 @@
+{
+  "name": "Mira Shah",
+  "headline": "Product engineer",
+  "summary": "I build tools for people who work with maps and public data. My work spans interface design, geospatial analysis and accessible web applications.",
+  "contact": {"email": "mira@example.com"},
+  "projects": [
+    {"title": "Night Routes", "description": "A late-night transit map that shows the last connection home for each neighbourhood.", "technologies": ["TypeScript", "MapLibre"]},
+    {"title": "Field Notes", "description": "An offline notebook for survey teams to record observations and sync them back at the office.", "technologies": ["React", "IndexedDB"]},
+    {"title": "Tree Atlas", "description": "An interactive guide to urban trees with seasonal filters and illustrated species profiles.", "technologies": ["Python", "PostGIS"]}
+  ],
+  "skills": ["TypeScript", "React", "Python", "SQL", "GIS", "Figma"],
+  "experience": [{"title": "Product engineer", "company": "Fieldwork Studio", "duration": "2023 – Present", "description": "Designed and built map-based planning tools for transport researchers."}],
+  "education": [{"degree": "B.Tech in Computer Science", "institution": "City Institute of Technology", "years": "2019 – 2023"}],
+  "achievements": ["Winner of the Campus Mapping Challenge"]
+}

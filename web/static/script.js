@@ -113,6 +113,18 @@
   var cards = Array.prototype.slice.call(document.querySelectorAll('.tmpl-card'));
   var templateInput = document.getElementById('template-input');
 
+  var preview = document.getElementById('template-preview');
+  var openPreview = document.getElementById('show-preview');
+  var frame = preview.querySelector('iframe');
+  openPreview.addEventListener('click', function(){
+    document.getElementById('preview-title').textContent =
+      document.querySelector('.tmpl-card.selected .tmpl-name').textContent + ' · Sample portfolio';
+    frame.src = '/preview/' + templateInput.value;
+    preview.showModal();
+  });
+  document.getElementById('close-preview').addEventListener('click', function(){ preview.close(); });
+  preview.addEventListener('close', function(){ frame.removeAttribute('src'); });
+
   function selectCard(card){
     cards.forEach(function(c){
       c.classList.remove('selected');
@@ -121,6 +133,7 @@
     card.classList.add('selected');
     card.setAttribute('aria-checked','true');
     templateInput.value = card.getAttribute('data-value');
+    openPreview.textContent = 'Preview ' + card.querySelector('.tmpl-name').textContent + ' ↗';
   }
 
   cards.forEach(function(card){

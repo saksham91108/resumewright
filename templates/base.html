@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{ name or 'Portfolio' }}{% if headline %} — {{ headline }}{% endif %}</title>
+  {% if preview_css %}
+  <style>{{ preview_css|safe }}</style>
+  {% else %}
+  <link rel="stylesheet" href="style.css">
+  {% endif %}
+</head>
+<body id="top">
+{% set person = name or 'Portfolio' %}
+{% set links = contact or {} %}
+{% set github = links.github|profile_url('github.com') %}
+{% set linkedin = links.linkedin|profile_url('linkedin.com') %}
+{% set sections = [('projects', projects), ('experience', experience), ('skills', skills),
+                   ('education', education), ('achievements', achievements)]|selectattr('1')|list %}
+{% macro navigation() %}
+{% if sections %}
+<nav aria-label="Portfolio sections">
+  {% for key, entries in sections %}
+  <a href="#{{ key }}">{{ key|capitalize }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+{% endmacro %}
+{% macro identity() %}
+<h1>{{ person }}</h1>
+{% if headline %}<p class="role">{{ headline }}</p>{% endif %}
+{% if summary %}<p class="intro">{{ summary }}</p>{% endif %}
+{% if links.email or links.phone or github or linkedin %}
+<address>
+  {% if links.email %}<a href="mailto:{{ links.email }}">{{ links.email }}</a>{% endif %}
+  {% if github %}<a href="{{ github }}">GitHub ↗</a>{% endif %}
+  {% if linkedin %}<a href="{{ linkedin }}">LinkedIn ↗</a>{% endif %}
+  {% if links.phone %}<a href="tel:{{ links.phone|replace(' ', '') }}">{{ links.phone }}</a>{% endif %}
+</address>
+{% endif %}
+{% endmacro %}
+{% macro tags(values) %}
+<ul class="tags">
+  {% for value in values %}<li>{{ value }}</li>{% endfor %}
+</ul>
+{% endmacro %}
+<div class="page">
+  {% block header %}{% endblock %}
+  <main>
+    {% for key, entries in sections %}
+    <section id="{{ key }}">
+      <h2><span aria-hidden="true">{{ "%02d"|format(loop.index) }}</span>{{ key|capitalize }}</h2>
+      {% if key == 'skills' %}
+      {{ tags(entries) }}
+      {% elif key == 'achievements' %}
+      <ul class="awards">
+        {% for item in entries %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+      {% else %}
+      <div class="entries">
+        {% for item in entries %}
+        <article>
+          {% if key == 'projects' %}
+          <small aria-hidden="true">P / {{ "%02d"|format(loop.index) }}</small>
+          {% elif item.duration or item.years %}
+          <small>{{ item.duration or item.years }}</small>
+          {% endif %}
+          {% if item.title or item.degree %}<h3>{{ item.title or item.degree }}</h3>{% endif %}
+          {% if item.company or item.institution %}<strong>{{ item.company or item.institution }}</strong>{% endif %}
+          {% if item.description %}<p>{{ item.description }}</p>{% endif %}
+          {% if item.technologies %}{{ tags(item.technologies) }}{% endif %}
+        </article>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </section>
+    {% endfor %}
+    {% if sections %}<footer><a href="#top">Back to top ↑</a></footer>{% endif %}
+  </main>
+</div>
+</body>
+</html>
